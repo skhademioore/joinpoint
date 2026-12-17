@@ -44,7 +44,8 @@ jp_parallel_fit <- function(x, DC, D2C, P, cols, method, ctrl, kmin, kmax,
     g <- factor(rep(seq_along(cols), each = nt))
     stats::model.matrix(~g)[, -1L, drop = FALSE]
   }
-  models <- jp_light_models(xs, y, S, cand, cons, kmin, kmax, extra)
+  models <- jp_light_models(xs, y, S, cand, cons, kmin, kmax, extra,
+                            ctrl$engine)
   k <- jp_light_select(xs, y, S, models, method, ctrl, cand, cons, extra,
                        ctrl$perm_seed)
   list(models = models, k = k)

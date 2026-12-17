@@ -3,8 +3,9 @@
 
 # Light fits with fixed joinpoints for every k, used where only SSEs and
 # coefficients are needed (comparisons and clustering).
-jp_light_models <- function(x, y, S, cand, cons, kmin, kmax, extra = NULL) {
-  g <- jp_grid_batch(x, y, S, cand, cons, kmax, extra)
+jp_light_models <- function(x, y, S, cand, cons, kmin, kmax, extra = NULL,
+                            engine = "compiled") {
+  g <- jp_grid_batch(x, y, S, cand, cons, kmax, extra, engine = engine)
   ks <- (kmin:kmax)[is.finite(g$sse[1L, kmin:kmax + 1L])]
   models <- lapply(ks, function(k) {
     tau <- if (k) cand[g$idx[[k + 1L]][1L, ]] else numeric(0)
@@ -25,7 +26,7 @@ jp_light_select <- function(x, y, S, models, method, ctrl, cand, cons,
     ks <- as.numeric(names(models))
     r <- jp_with_seed(seed, jp_permutation_select(
       x, S, models, cand, cons, min(ks), max(ks), ctrl$alpha, ctrl$n_perm,
-      extra, ctrl$n_exceed
+      extra, ctrl$n_exceed, ctrl$engine
     ))
     return(r$k)
   }
@@ -185,13 +186,15 @@ jp_compare_pair <- function(object, i1, i2, type, alpha, n_perm, seed,
   kmax <- min(f1$kmax, f2$kmax)
 
   kmin <- min(f1$kmin, f2$kmin)
-  null_models <- jp_light_models(x, y, S, cand, cons, kmin, kmax, extra)
+  null_models <- jp_light_models(x, y, S, cand, cons, kmin, kmax, extra,
+                                 ctrl$engine)
   k0 <- jp_light_select(x, y, S, null_models, method, ctrl, cand, cons, extra,
                         seed)
   K <- min(max(k0, f1$k_selected, f2$k_selected),
            max(as.numeric(names(null_models))))
   sep_fit <- function(yy, xx, SS) {
-    jp_grid_batch(xx, yy, SS, cand, cons, K)$sse[, K + 1L]
+    jp_grid_batch(xx, yy, SS, cand, cons, K,
+                  engine = ctrl$engine)$sse[, K + 1L]
   }
   m0 <- null_models[[as.character(K)]]
   rss0 <- m0$sse
@@ -211,7 +214,8 @@ jp_compare_pair <- function(object, i1, i2, type, alpha, n_perm, seed,
   pstat <- jp_with_seed(seed, {
     E <- vapply(seq_len(n_perm), function(b) ew[sample.int(n)], numeric(n))
     Ys <- m0$fitted + jp_unwhiten(U, E)
-    r0 <- jp_grid_batch(x, Ys, S, cand, cons, K, extra)$sse[, K + 1L]
+    r0 <- jp_grid_batch(x, Ys, S, cand, cons, K, extra,
+                        engine = ctrl$engine)$sse[, K + 1L]
     r1 <- sep_fit(Ys[grp == 0, , drop = FALSE], f1$x, f1$S) +
       sep_fit(Ys[grp == 1, , drop = FALSE], f2$x, f2$S)
     fstat(r0, r1)

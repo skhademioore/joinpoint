@@ -67,7 +67,19 @@
 #'   recommended maximum is lowered, with a message, when the search (with
 #'   its permutation tests or resamples) would take longer; the budget is an
 #'   estimate, not a deadline, and `Inf` removes it. An explicit `kmax` is
-#'   always honored.
+#'   always honored. The estimate is the same for both `engine`s, so that
+#'   they fit the same models; the `"R"` engine takes longer.
+#' @param engine Implementation of the grid search of least squares fits:
+#'   `"compiled"` (default, C++) or `"R"`. Both examine the same placements
+#'   with the same rules and give the same fits up to rounding, which can
+#'   also decide between placements that fit equally well. The R engine is
+#'   a separately written, readable reference to check the compiled search
+#'   against, not a faster or more accurate choice: it is roughly 5 to 10
+#'   times slower for a single series and 10 to 20 times slower for the
+#'   simulated series of permutation tests and empirical quantile intervals.
+#'   The package needs its compiled code with either engine. Continuous
+#'   joinpoints and the Poisson and logistic models have their own searches,
+#'   which this option does not affect.
 #' @return A list of class `jp_control`.
 #' @references Besag J, Clifford P (1991). Sequential Monte Carlo p-values.
 #'   Biometrika 78:301-304.
@@ -87,8 +99,9 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
                        dds_cutoffs = c(10, 200),
                        infeasible = c("reduce", "recommended", "skip"),
                        tau_interval = c("lerman", "literal"),
-                       time_budget = 60) {
+                       time_budget = 60, engine = c("compiled", "R")) {
   seed_mode <- match.arg(seed_mode)
+  engine <- match.arg(engine)
   infeasible <- match.arg(infeasible)
   tau_interval <- match.arg(tau_interval)
   whole <- function(v, lo, hi) {
@@ -130,7 +143,7 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
     "n_exceed", "perm_seed", "n_resample", "eq_seed", "eq_final_only", "seed_mode",
     "alpha_apc", "alpha_aapc", "alpha_joinpoint", "alpha_jump", "aapc_full",
     "aapc_last", "aapc_ranges", "madwd", "dds_cutoffs", "infeasible",
-    "tau_interval", "time_budget"
+    "tau_interval", "time_budget", "engine"
   )], class = "jp_control")
 }
 

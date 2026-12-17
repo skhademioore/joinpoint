@@ -79,9 +79,11 @@ jp_crossprod <- function(base, xh, cand, Y, W) {
 # the SSEs themselves rather than small differences of large sums (a large
 # common trend no longer swamps the differences between candidates). A
 # hinge column in the span of the fixed columns (to within rounding) cannot
-# enter a model.
+# enter a model. `engine` chooses the compiled search or its R counterpart
+# jp_grid_r(), which give the same fits; settings saved before the choice
+# existed pass NULL and use the compiled search.
 jp_grid_search <- function(x, Y, W, cand, cons, kmax, extra = NULL,
-                           profile = FALSE) {
+                           profile = FALSE, engine = "compiled") {
   ctr <- mean(x)
   scl <- stats::sd(x)
   if (!is.finite(scl) || scl == 0) scl <- 1
@@ -106,6 +108,9 @@ jp_grid_search <- function(x, Y, W, cand, cons, kmax, extra = NULL,
                                                              ncol(Y), 0L)),
                 profile = list(NULL)))
   }
+  # No placement holds more joinpoints than there are candidates; the
+  # searches below then agree on the number of columns of the result.
+  kmax <- min(kmax, length(cand))
   # A hinge and its mirror image differ by a line, so either spans the same
   # model with the base columns. The one of smaller norm (the shorter side
   # of the candidate) keeps a change concentrated on a few observations of
@@ -118,11 +123,12 @@ jp_grid_search <- function(x, Y, W, cand, cons, kmax, extra = NULL,
   Hw[, left] <- Hl[, left]
   Hr <- qr.resid(qb, Hw)
   Hr[, colSums(Hr^2) <= 1e-14 * colSums(Hw^2)] <- 0
-  res <- jp_grid_cpp(
+  search <- if (identical(engine, "R")) jp_grid_r else jp_grid_cpp
+  res <- search(
     crossprod(Hr), crossprod(Yr, Hr), yy, 0L, as.integer(kmax),
     cons$first_ok, cons$last_ok, cons$next_min, profile
   )
-  # The compiled search computes each SSE as a difference of sums of
+  # The search computes each SSE as a difference of sums of
   # squares, which loses the digits of an SSE far smaller than the
   # variation left by the base model (a dominant hinge, an exact fit). Such
   # responses are searched again from the residual vectors themselves.
