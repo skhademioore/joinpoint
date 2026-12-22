@@ -40,6 +40,7 @@ LinkingTo:
     Rcpp
 Suggests:
     gdtools (>= 0.5.0),
+    generics,
     ggiraph (>= 0.9.7),
     htmlwidgets,
     knitr,
