@@ -116,36 +116,28 @@ jp_glm_search <- function(x, gd, family, cand, cons, k, extra = NULL) {
 }
 
 # Model object with Wald inference (dispersion `phi`) in the same form as the
-# least squares models.
+# least squares models. The joinpoints are parameters of the likelihood too:
+# d eta / d tau_j = -delta_j I(x > tau_j). The hinge columns and these steps
+# together span a separate line in every segment, so the block of the
+# inverse information (phi (Z'WZ)^-1 with Z the hinge design and the steps)
+# for the segment intercepts, slopes and common coefficients is that of
+# separate weighted regressions with the weights W of the joint fit. In this
+# form it does not involve delta_j, and stays defined when delta_j is near
+# zero. An observation on a joinpoint, where the derivative does not exist,
+# is left out as in the least squares fits.
 jp_glm_model <- function(ft, x, family, phi, jump = NULL) {
   k <- length(ft$tau)
   tau <- ft$tau
   p <- ncol(ft$X)
-  # Inverse information from the QR factorization of the weighted design
-  # (forming the cross product first would square its condition number).
-  qx <- qr(ft$X * sqrt(ft$W), tol = 1e-11)
-  Vc <- if (ft$ok && qx$rank == p) {
-    Ri <- chol2inv(qr.R(qx))
-    V0 <- matrix(0, p, p)
-    V0[qx$pivot, qx$pivot] <- Ri
-    phi * V0
-  } else {
-    matrix(NA_real_, p, p)
-  }
-  # Segment intercepts (original x) and slopes from the centered coefficients.
   nseg <- k + 1L
-  ne <- p - 2L - k
-  A <- matrix(0, 2L * nseg + ne, p)
-  for (j in seq_len(nseg)) {
-    A[2L * j - 1L, 1:2] <- c(1, -ft$ctr)
-    A[2L * j, 2L] <- 1
-    for (h in seq_len(j - 1L)) {
-      A[2L * j - 1L, 2L + h] <- -tau[h]
-      A[2L * j, 2L + h] <- 1
-    }
+  extra <- if (p > 2L + k) ft$X[, -seq_len(2L + k), drop = FALSE]
+  un <- if (ft$ok) {
+    jp_unconstrained(x, ft$z, 1 / ft$W, tau, covars = extra, scale = phi)
+  } else {
+    none <- matrix(NA_real_, p + k, p + k)
+    list(vcov = none, vcov_c = none, ctr = ft$ctr)
   }
-  for (e in seq_len(ne)) A[2L * nseg + e, 2L + k + e] <- 1
-  V <- A %*% Vc %*% t(A)
+  V <- un$vcov
   si <- 2L * seq_len(nseg)
   n <- length(x)
   list(
@@ -153,7 +145,8 @@ jp_glm_model <- function(ft, x, family, phi, jump = NULL) {
     slopes = jp_slopes(ft$coef, k),
     intercepts = jp_intercepts(ft$coef, tau),
     se_slopes = sqrt(diag(V)[si]), se_intercepts = sqrt(diag(V)[si - 1L]),
-    vcov_gp = V, vcov_slopes = V[si, si, drop = FALSE], df = Inf,
+    vcov_gp = V, vcov_slopes = V[si, si, drop = FALSE],
+    vcov_ends = list(V = un$vcov_c, ctr = un$ctr), df = Inf,
     sse = ft$deviance, mse = phi, fitted = ft$eta,
     resid = ft$z - ft$eta, wresid = (ft$z - ft$eta) * sqrt(ft$W), n = n, x = x,
     bounds = c(min(x), tau, max(x)), jump = jump,
@@ -161,6 +154,26 @@ jp_glm_model <- function(ft, x, family, phi, jump = NULL) {
     link = if (family == "poisson") "log" else "logit", z = ft$z, W = ft$W,
     profile = ft$profile, converged = ft$ok
   )
+}
+
+# Standard error of the average slope over [a, e] with estimated joinpoints.
+# The fitted trend is continuous, so the average is (f(e) - f(a)) / (e - a):
+# its weights move with the joinpoints, but only the lines of the segments
+# that hold a and e matter (the first-last form of Kim et al. 2017). A limit
+# on a joinpoint belongs to the segment inside the range. `ends` holds the
+# covariance of the segment lines with their intercepts at x = ctr.
+jp_ends_se <- function(ends, tau, a, e) {
+  ja <- findInterval(a, tau) + 1L
+  je <- findInterval(e, tau, left.open = TRUE) + 1L
+  g <- numeric(ncol(ends$V))
+  if (ja == je) {
+    g[2L * ja] <- 1
+  } else {
+    g[2L * je - 1:0] <- c(1, e - ends$ctr) / (e - a)
+    g[2L * ja - 1:0] <- -c(1, a - ends$ctr) / (e - a)
+  }
+  nz <- g != 0
+  sqrt(drop(g[nz] %*% ends$V[nz, nz, drop = FALSE] %*% g[nz]))
 }
 
 # Best fitting models for kmin..kmax with a common dispersion: estimated

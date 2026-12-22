@@ -9,6 +9,21 @@
 * The grid search accepts a maximum number of joinpoints above the number
   of candidates also when a nearly exact fit is searched again from the
   residual vectors.
+* Standard errors, confidence intervals and p values of Poisson and binomial
+  fits (`family = "poisson"` or `"binomial"`) allow for the estimated
+  joinpoints: they come from the information matrix of all parameters,
+  joinpoints included, instead of treating the joinpoints as known. **This
+  affects every such fit with at least one joinpoint.** Intervals of APCs,
+  AAPCs, intercepts, slope changes, covariate and jump coefficients become
+  wider and p values larger, so some trends reported as significant by
+  version 0.1.0 may no longer be; analyses made with that version should be
+  run again. In simulations with 12 to 40 observations, 95% intervals of the
+  segment trends covered 57% to 94% of the time before (80% on average) and
+  cover 89% to 100% now (94% on average). Estimates, the selected number of
+  joinpoints, the likelihood ratio test, joinpoint intervals, fits without
+  joinpoints and least squares fits do not change. A segment with fewer than
+  two observations beside its joinpoints has no interval, as in least
+  squares fits.
 
 # joinpoint 0.1.0
 

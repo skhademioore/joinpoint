@@ -654,11 +654,8 @@ jp_report_source <- function(object, rds, title, author, model, plots,
       paste0(", and the ", jp_level(ctl$alpha_joinpoint),
              " level for the joinpoints")
     },
-    ". The intervals are conditional on the number of joinpoints",
-    if (s$family != "gaussian") {
-      " and, for these likelihood models, on the estimated joinpoints"
-    },
-    ".", jp_report_settings(object, fits)
+    ". The intervals are conditional on the number of joinpoints.",
+    jp_report_settings(object, fits)
   )
   tests <- model_selection(object)$tests
   caption <- function(v) jp_r_str(v)

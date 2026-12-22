@@ -19,8 +19,9 @@ A data frame.
 Regression coefficients of the selected (or a specified) model in the
 general changepoint parameterization: segment intercepts, segment slopes,
 slope changes and any jump and covariate coefficients, with standard
-errors from the unconstrained fit (Wald standard errors for Poisson and
-binomial fits), test statistics and p values.
+errors from the unconstrained fit, test statistics and p values. For
+Poisson and binomial fits they are Wald standard errors from the
+information of all parameters, the estimated joinpoints included.
 }
 \examples{
 tb <- subset(us_mortality, cause == "Tuberculosis")

@@ -190,8 +190,9 @@ model_selection <- function(object) {
 #' Regression coefficients of the selected (or a specified) model in the
 #' general changepoint parameterization: segment intercepts, segment slopes,
 #' slope changes and any jump and covariate coefficients, with standard
-#' errors from the unconstrained fit (Wald standard errors for Poisson and
-#' binomial fits), test statistics and p values.
+#' errors from the unconstrained fit, test statistics and p values. For
+#' Poisson and binomial fits they are Wald standard errors from the
+#' information of all parameters, the estimated joinpoints included.
 #'
 #' @inheritParams apc
 #' @return A data frame.
@@ -312,8 +313,9 @@ jp_by_cohort <- function(object, model, fun) {
 #' `coef()` returns, by default, the segment intercepts and slopes followed
 #' by any jump and covariate coefficients, the parameters whose covariance
 #' `vcov()` returns: names and order agree. The covariance is that of the
-#' unconstrained segment fit used for the standard errors (the Wald
-#' covariance for Poisson and binomial fits). `type = "hinge"` gives instead
+#' unconstrained segment fit used for the standard errors (for Poisson and
+#' binomial fits the Wald covariance, from the information of all
+#' parameters, the estimated joinpoints included). `type = "hinge"` gives instead
 #' the coefficients of the continuous fit in its hinge form: intercept,
 #' first slope and the slope changes `delta1`, `delta2`, ... at the
 #' joinpoints.

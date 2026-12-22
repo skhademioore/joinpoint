@@ -92,7 +92,11 @@ jp_aapc_table <- function(model, ranges, alpha, ci_method, eq = NULL) {
     } else {
       # Only segments inside the range enter the variance.
       nz <- w > 1e-12
-      se <- sqrt(drop(t(w[nz]) %*% V[nz, nz, drop = FALSE] %*% w[nz]))
+      se <- if (is.null(model$vcov_ends)) {
+        sqrt(drop(t(w[nz]) %*% V[nz, nz, drop = FALSE] %*% w[nz]))
+      } else {
+        jp_ends_se(model$vcov_ends, model$tau, a, e)
+      }
       if (single) {
         df <- model$df
         crit <- if (df > 0) stats::qt(1 - alpha / 2, df) else NA_real_

@@ -25,8 +25,9 @@ A vector or matrix, or a list of them named by cohort.
 \code{coef()} returns, by default, the segment intercepts and slopes followed
 by any jump and covariate coefficients, the parameters whose covariance
 \code{vcov()} returns: names and order agree. The covariance is that of the
-unconstrained segment fit used for the standard errors (the Wald
-covariance for Poisson and binomial fits). \code{type = "hinge"} gives instead
+unconstrained segment fit used for the standard errors (for Poisson and
+binomial fits the Wald covariance, from the information of all
+parameters, the estimated joinpoints included). \code{type = "hinge"} gives instead
 the coefficients of the continuous fit in its hinge form: intercept,
 first slope and the slope changes \code{delta1}, \code{delta2}, ... at the
 joinpoints.
