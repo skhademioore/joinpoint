@@ -40,10 +40,11 @@ reference:
 
 - title: Import
   desc: >
-    Data exported from SEER*Stat with their dictionary, and fits from the
-    settings in the file.
+    Data exported from SEER*Stat with their dictionary, sessions of the NCI
+    Joinpoint software, and fits from the settings in these files.
   contents:
   - read_seerstat
+  - read_jps
   - jp_settings
 
 - title: Trend estimates

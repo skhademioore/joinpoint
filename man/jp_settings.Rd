@@ -10,7 +10,8 @@ jp_settings(object)
 jp_run(object, data = NULL, ...)
 }
 \arguments{
-\item{object}{Imported data, or their settings.}
+\item{object}{Imported data, or their settings such as the result of
+\code{\link[=read_jps]{read_jps()}}.}
 
 \item{data}{Data to fit instead of the imported data, with the same
 column names, for example a selection of its rows.}
@@ -38,7 +39,8 @@ file, or \code{NULL}.}
 \description{
 Data read by \code{\link[=read_seerstat]{read_seerstat()}} carry the roles of their columns and the
 settings found in the dictionary. \code{jp_settings()} returns them, and
-\code{jp_run()} fits the joinpoint model they describe.
+\code{jp_run()} fits the joinpoint model they describe. \code{\link[=read_jps]{read_jps()}} returns
+the settings of a saved session together with its data.
 }
 \details{
 \code{jp_run()} calls \code{\link[=joinpoint]{joinpoint()}} with the arguments in the settings. When
@@ -46,7 +48,8 @@ the settings ask for age adjusted rates calculated from age specific
 counts, \code{\link[=age_adjust]{age_adjust()}} is applied first. Arguments in \code{...} replace those
 of the file. A new \code{y} drops the standard errors of the old one unless
 \code{se} is given too, and Poisson variance or a Poisson or binomial \code{family}
-uses the count and population columns.
+uses the count and population columns. A \code{jump} between two time points is
+placed after the last one before it.
 
 The settings are lost when rows of the data are selected, as is usual for
 attributes of data frames. Give the original object and the selected rows

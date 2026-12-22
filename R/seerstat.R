@@ -132,21 +132,11 @@ read_seerstat <- function(file, data_file = NULL, labels = TRUE,
 
   data <- columns$data
   if (!is.null(roles$x)) {
-    keep <- !is.na(columns$number[[roles$x]])
-    data[[roles$x]] <- columns$number[[roles$x]]
-    if (any(!keep)) {
-      left <- unique(as.character(columns$data[[roles$x]][!keep]))
-      left[is.na(left)] <- "(missing)"
-      message(sum(!keep), " rows are left out because `", roles$x,
-              "` is not a single number: ",
-              toString(jp_shorten(utils::head(left, 5L))),
-              if (length(left) > 5L) ", ...", ".")
-      data <- data[keep, , drop = FALSE]
-      rownames(data) <- NULL
-    }
+    single <- jp_single_x(columns, roles$x)
+    data <- single$data
   }
   if (!labels) {
-    kept <- if (is.null(roles$x)) TRUE else keep
+    kept <- if (is.null(roles$x)) TRUE else single$keep
     for (nm in setdiff(columns$labelled, roles$x)) {
       data[[nm]] <- utils::type.convert(raw[[nm]][kept], as.is = TRUE,
                                         na.strings = layout$missing)
@@ -375,23 +365,34 @@ jp_dic_layout <- function(dic, log) {
 # text from a file: only its last part is used, and only to choose among the
 # files that are in the folder.
 jp_dic_data_file <- function(dic, file) {
-  folder <- dirname(file)
   stored <- c(dic$system$outputfilename, dic$export$datafilename,
               dic$session$datafilename)
-  stored <- sub(".*[/\\\\]", "", stored)
+  stored <- jp_file_name(stored)
   stem <- sub("\\.dic$", "", basename(file), ignore.case = TRUE)
   wanted <- unique(c(stored[nzchar(stored)],
                      paste0(stem, c(".txt", ".csv", ".gz", ".txt.gz"))))
-  there <- list.files(folder, all.files = TRUE, no.. = TRUE)
-  there <- there[!dir.exists(file.path(folder, there))]
-  there <- setdiff(there, basename(file))
-  for (w in wanted) {
-    hit <- c(there[there == w], there[tolower(there) == tolower(w)])
-    if (length(hit)) return(file.path(folder, hit[1L]))
-  }
+  hit <- jp_find_beside(wanted, file)
+  if (!is.null(hit)) return(hit)
   stop("No data file found beside ", basename(file), " (looked for ",
        toString(jp_shorten(wanted)), "). Give it as `data_file`.",
        call. = FALSE)
+}
+
+# File name of a path written on any system.
+jp_file_name <- function(x) sub(".*[/\\\\]", "", x)
+
+# The first of the names `wanted` found in the folder of `file`, ignoring
+# case; NULL when there is none.
+jp_find_beside <- function(wanted, file) {
+  folder <- dirname(file)
+  there <- list.files(folder, all.files = TRUE, no.. = TRUE)
+  there <- there[!dir.exists(file.path(folder, there))]
+  there <- setdiff(there, basename(file))
+  for (w in wanted[nzchar(wanted)]) {
+    hit <- c(there[there == w], there[tolower(there) == tolower(w)])
+    if (length(hit)) return(file.path(folder, hit[1L]))
+  }
+  NULL
 }
 
 # All fields of the data file as character columns.
@@ -506,6 +507,25 @@ jp_dic_columns <- function(raw, vars, dic, layout) {
   class(data) <- "data.frame"
   attr(data, "row.names") <- .set_row_names(length(raw[[1L]]))
   list(data = data, number = number, flags = flags, labelled = labelled)
+}
+
+# Numeric independent variable `x`; rows whose value is not a single number,
+# such as a total over years, are left out.
+jp_single_x <- function(columns, x) {
+  data <- columns$data
+  keep <- !is.na(columns$number[[x]])
+  data[[x]] <- columns$number[[x]]
+  if (any(!keep)) {
+    left <- unique(as.character(columns$data[[x]][!keep]))
+    left[is.na(left)] <- "(missing)"
+    message(sum(!keep), " rows are left out because `", x,
+            "` is not a single number: ",
+            toString(jp_shorten(utils::head(left, 5L))),
+            if (length(left) > 5L) ", ...", ".")
+    data <- data[keep, , drop = FALSE]
+    rownames(data) <- NULL
+  }
+  list(data = data, keep = keep)
 }
 
 jp_find_format <- function(var, formats) {

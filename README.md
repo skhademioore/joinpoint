@@ -97,6 +97,7 @@ jp_report(fit, "report.qmd")               # Quarto report (also .Rmd, .html, .d
 | Multi-group clustering of age groups | `jp_cluster()` | |
 | Model estimates, covariance, goodness of fit (R squared, Durbin-Watson), data and export tables | `model_estimates()`, `vcov()`, `model_selection()`, `as.data.frame()`, `jp_export()` | |
 | SEER*Stat exports with their dictionary (`.dic`), with roles, labels and Joinpoint settings | `read_seerstat()`, `jp_run()` | |
+| Session files (`.jps`) of the NCI Joinpoint software, import only | `read_jps()`, `jp_run()` | |
 | Interactive graphics with tooltips, linked highlighting and zoom | `jp_interactive()`, `interactive = TRUE` | |
 | Tables, figures and reports for Word, LaTeX, PDF, HTML, R Markdown and Quarto | `jp_save()`, `jp_report()` | |
 
@@ -112,7 +113,7 @@ resampling over thousands of data sets run in seconds.
 | Function | Purpose |
 |----------|---------|
 | `joinpoint()`, `jp_control()` | Fit joinpoint models; search, selection and interval settings |
-| `read_seerstat()`, `jp_settings()`, `jp_run()` | Read SEER*Stat exports, show their settings and fit them |
+| `read_seerstat()`, `read_jps()`, `jp_settings()`, `jp_run()` | Read SEER*Stat exports and NCI Joinpoint sessions, show their settings and fit them |
 | `apc()`, `aapc()`, `joinpoints()` | Segment APCs, AAPCs and joinpoint locations with confidence intervals |
 | `model_selection()`, `model_estimates()`, `jump_estimates()` | Selection statistics and tests, coefficients, jump and comparability ratio |
 | `jp_table()` | Publication table of trends |

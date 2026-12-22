@@ -63,20 +63,23 @@ jp_valid_control <- function(control, log) {
 #'
 #' Data read by [read_seerstat()] carry the roles of their columns and the
 #' settings found in the dictionary. `jp_settings()` returns them, and
-#' `jp_run()` fits the joinpoint model they describe.
+#' `jp_run()` fits the joinpoint model they describe. [read_jps()] returns
+#' the settings of a saved session together with its data.
 #'
 #' `jp_run()` calls [joinpoint()] with the arguments in the settings. When
 #' the settings ask for age adjusted rates calculated from age specific
 #' counts, [age_adjust()] is applied first. Arguments in `...` replace those
 #' of the file. A new `y` drops the standard errors of the old one unless
 #' `se` is given too, and Poisson variance or a Poisson or binomial `family`
-#' uses the count and population columns.
+#' uses the count and population columns. A `jump` between two time points is
+#' placed after the last one before it.
 #'
 #' The settings are lost when rows of the data are selected, as is usual for
 #' attributes of data frames. Give the original object and the selected rows
 #' as `data`.
 #'
-#' @param object Imported data, or their settings.
+#' @param object Imported data, or their settings such as the result of
+#'   [read_jps()].
 #' @param data Data to fit instead of the imported data, with the same
 #'   column names, for example a selection of its rows.
 #' @param ... Arguments of [joinpoint()] or [jp_control()] that replace the
@@ -183,6 +186,11 @@ jp_run <- function(object, data = NULL, ...) {
   if (is.null(args$y) && is.null(args$count)) {
     stop("The file does not say which column is the dependent variable; ",
          "give it as `y`.", call. = FALSE)
+  }
+  # Files may place a coding change between two time points.
+  if (is.numeric(args$jump) && is.numeric(data[[args$x]])) {
+    before <- which(data[[args$x]] <= args$jump)
+    if (length(before)) args$jump <- max(data[[args$x]][before])
   }
   # Built as a call so that the call kept in the fit stays short.
   eval(as.call(c(list(quote(joinpoint), data = quote(data)), args,

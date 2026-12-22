@@ -168,6 +168,18 @@ aapc(fit_seer)[, c("Cause", "start", "end", "estimate", "lower", "upper")]
 unlink(folder, recursive = TRUE)
 ```
 
+A session saved by the NCI Joinpoint software (`.jps`) is read in the same
+way. The format of these files is not publicly documented, so `read_jps()`
+says which settings are likely but not certain and warns about those it does
+not know. Compare them with the session before relying on the results:
+
+```{r}
+session <- read_jps(system.file("extdata", "example.jps",
+                                package = "joinpoint"))
+fit_session <- jp_run(session, ci_method = "parametric")
+aapc(fit_session)[, c("Sex", "range", "start", "end", "estimate")]
+```
+
 ## Where to go next
 
 - `vignette("published-analysis")` reproduces a published joinpoint analysis

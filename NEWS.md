@@ -7,6 +7,11 @@
   the dictionary into arguments. Entries that are not applied are reported.
   `jp_run()` fits the model from the file, with any argument replaced, and
   `jp_settings()` shows the roles and settings.
+* `read_jps()` reads session files (`.jps`) of the NCI Joinpoint software and
+  their data, to repeat an analysis with `jp_run()`. The format is not publicly
+  documented, so each setting has a status: settings that are likely but not
+  certain are named in a message, and those of unknown meaning are listed in
+  a warning when they differ from their usual value.
 * `age_adjust()` keeps the names of the time and by-variables when they are
   not valid R names.
 
