@@ -70,7 +70,7 @@ reference:
 - title: Comparing and clustering trends
   desc: >
     Tests of parallelism and coincidence, direct age adjustment and
-    clustering of contiguous age groups.
+    clustering of age groups and of groups without an order.
   contents:
   - jp_compare
   - age_adjust

@@ -97,6 +97,12 @@
 * `vcov` can be used with several cohorts; each uses its own rows and columns.
 * The vignette "Trends in survey data" explains when each of these is
   appropriate.
+* `jp_cluster(order = "none")` clusters groups without an order, such as
+  regions or states: all partitions are compared for up to 10 groups, and an
+  agglomerative search with the same criterion is used for more. The BIC
+  is charged for the larger number of possible partitions.
+* `jp_cluster(partitions = )` compares groupings chosen by the user by the
+  BIC of the clustering and fits the final models to the best one.
 
 # joinpoint 0.1.0
 

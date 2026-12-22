@@ -113,7 +113,8 @@ jp_report(fit, "report.qmd")               # Quarto report (also .Rmd, .html, .d
 | Exclusion of data points, shifted x values | `exclude = `, `shift = ` | |
 | Jump model and comparability ratio model | `jump = `, `comparability_ratio = ` | Chen et al. (2020) |
 | Pairwise tests of parallelism and coincidence, AAPC comparison, multiplicity adjustment | `jp_compare()` | Kim et al. (2004) |
-| Multi-group clustering of age groups | `jp_cluster()` | |
+| Multi-group clustering of age groups | `jp_cluster()` | Kim et al. (2014) |
+| Clustering of groups without an order; comparison of given groupings | `jp_cluster(order = "none", partitions = )` | Kim et al. (2014); Chen and Chen (2008) |
 | Standard populations: United States 2000, Canada 2011, WHO 2000 to 2025, Europe 2013, Segi, in 18 and 19 age groups | `std_populations` | |
 | Model estimates, covariance, goodness of fit (R squared, Durbin-Watson), data and export tables | `model_estimates()`, `vcov()`, `model_selection()`, `as.data.frame()`, `jp_export()` | |
 | Interactive graphics with tooltips, linked highlighting and zoom | `jp_interactive()`, `interactive = TRUE` | |
@@ -143,7 +144,7 @@ against; the package still needs its compiled code.
 | `coef()`, `vcov()`, `fitted()`, `residuals()`, `predict()`, `as.data.frame()` | Standard model methods |
 | `tidy()`, `glance()`, `augment()` | Results as data frames with the column names of broom (methods for the generics package) |
 | `jp_compare()` | Pairwise tests of parallelism and coincidence, AAPC comparisons |
-| `jp_cluster()`, `age_adjust()` | Clustering of contiguous age groups; direct age adjustment |
+| `jp_cluster()`, `age_adjust()` | Clustering of age groups, regions or other groups; direct age adjustment |
 | `jp_save()`, `jp_report()` | Tables, figures and complete reports in document formats |
 | `jp_export()` | Every result table as delimited text |
 | `autoplot()`, `plot_apc()`, `plot_aapc()`, `plot_models()`, `plot_selection()`, `plot_residuals()` | Figures |
@@ -213,6 +214,9 @@ with `vignette(package = "joinpoint")` after installation, in reading order:
 Besag J, Clifford P (1991). Sequential Monte Carlo p-values. *Biometrika*
 78:301-304.
 
+Chen J, Chen Z (2008). Extended Bayesian information criteria for model
+selection with large model spaces. *Biometrika* 95:759-771.
+
 Chen HS, Zeichner S, Anderson RN, Espey DK, Kim HJ, Feuer EJ (2020). The
 joinpoint-jump and joinpoint-comparability ratio model for trend analysis
 with applications to coding changes in health statistics. *Journal of
@@ -239,6 +243,9 @@ Medicine* 19:335-351.
 
 Kim HJ, Fay MP, Yu B, Barrett MJ, Feuer EJ (2004). Comparability of
 segmented line regression models. *Biometrics* 60:1005-1014.
+
+Kim HJ, Luo J, Kim J, Chen HS, Feuer EJ (2014). Clustering of trend data
+using joinpoint regression models. *Statistics in Medicine* 33:4087-4103.
 
 Kim HJ, Luo J, Chen HS, et al. (2017). Improved confidence interval for
 average annual percent change in trend analysis. *Statistics in Medicine*
