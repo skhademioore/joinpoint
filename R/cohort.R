@@ -288,7 +288,7 @@ jp_fit_cohort <- function(d, spec, cohort_index = 1L) {
       seed <- jp_cohort_seed(ctrl$perm_seed, cohort_index, ctrl$seed_mode)
       perm <- jp_with_seed(seed, jp_permutation_select(
         x, S, models, cand, cons, kmin, kmax, ctrl$alpha, ctrl$n_perm, extra,
-        ctrl$n_exceed, ctrl$engine
+        ctrl$n_exceed, ctrl$engine, ctrl$early_stop
       ))
       perm$k
     },
@@ -296,7 +296,7 @@ jp_fit_cohort <- function(d, spec, cohort_index = 1L) {
       seed <- jp_cohort_seed(ctrl$perm_seed, cohort_index, ctrl$seed_mode)
       perm <- jp_with_seed(seed, jp_glm_lrt(
         x, gd, spec$family, models, cand, cons, kmin, kmax, ctrl$alpha,
-        ctrl$n_perm, extra, ctrl$n_exceed
+        ctrl$n_perm, extra, ctrl$n_exceed, ctrl$early_stop
       ))
       perm$k
     }

@@ -188,6 +188,12 @@
   `jp_settings()` shows the roles and settings.
 * `age_adjust()` keeps the names of the time and by-variables when they are
   not valid R names.
+* `jp_control(early_stop = )` stops the permutation and likelihood ratio
+  tests early whether they reject or not: `"curtailed"` when the remaining
+  simulations cannot change the decision, `"bvalue"` when the B-value leaves
+  the boundary of Fay, Kim and Hachey (2007) and Kim (2010), with valid p
+  values at the stopping point. The default, `"none"`, still runs all
+  `n_perm` simulations.
 
 # joinpoint 0.1.0
 
