@@ -56,8 +56,11 @@ jp_eval <- function(coef, tau, xnew, extra_new = NULL, ctr = 0) {
 # joinpoint are deleted, the remaining data are partitioned by the estimated
 # joinpoints, and an unconstrained least squares fit with a separate intercept
 # and slope for each segment gives the covariance matrix. `jump` is the
-# location of a coding change (jump model) or NULL.
-jp_unconstrained <- function(x, y, S, tau, jump = NULL, covars = NULL) {
+# location of a coding change (jump model) or NULL. With a known `scale` (the
+# dispersion of a likelihood fit) S is multiplied by it and no residual
+# degrees of freedom are needed.
+jp_unconstrained <- function(x, y, S, tau, jump = NULL, covars = NULL,
+                             scale = NULL) {
   k <- length(tau)
   # Joinpoints on observations are copies of observed x values.
   keep <- which(!(x %in% tau))
@@ -82,15 +85,15 @@ jp_unconstrained <- function(x, y, S, tau, jump = NULL, covars = NULL) {
   U <- jp_whiten_mat(Ss)
   Xw <- jp_apply_whiten(U, X)
   yw <- drop(jp_apply_whiten(U, ys))
-  qx <- qr(Xw)
+  qx <- qr(Xw, tol = if (is.null(scale)) 1e-7 else 1e-11)
   p <- qx$rank
   d <- length(xs) - p
   rss <- sum(qr.resid(qx, yw)^2)
   # A covariance of known scale (see the comparability ratio) is used as it
   # is; otherwise only relative values are known and the scale is estimated.
-  sigma2 <- if (jp_known_scale(S)) 1 else if (d > 0) rss / d else NA_real_
+  sigma2 <- scale %||% if (jp_known_scale(S)) 1 else if (d > 0) rss / d else NA_real_
   V <- matrix(NA_real_, ncol(X), ncol(X))
-  if (p > 0 && d > 0) {
+  if (p > 0 && (d > 0 || !is.null(scale))) {
     piv <- qx$pivot[seq_len(p)]
     R <- qr.R(qx)[seq_len(p), seq_len(p), drop = FALSE]
     Ri <- backsolve(R, diag(p))
@@ -125,10 +128,11 @@ jp_unconstrained <- function(x, y, S, tau, jump = NULL, covars = NULL) {
   A <- diag(ncol(X))
   for (j in seq_len(nseg)) A[2L * j - 1L, 2L * j] <- -ctr
   miss <- is.na(diag(V))
+  Vc <- V
   V[is.na(V)] <- 0
   Vo <- A %*% V %*% t(A)
   Vo[miss, ] <- Vo[, miss] <- NA_real_
-  list(vcov = Vo, df = d, slope_index = 2L * seq_len(nseg),
+  list(vcov = Vo, vcov_c = Vc, ctr = ctr, df = d, slope_index = 2L * seq_len(nseg),
        intercept_index = 2L * seq_len(nseg) - 1L)
 }
 

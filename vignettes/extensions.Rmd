@@ -75,15 +75,17 @@ model_selection(fit_qb)$criteria$dispersion[1]
 knitr::kable(jp_table(fit_qb))
 ```
 
-The remaining difference from least squares has another source. Wald
-intervals come from the joint fit of all segments with normal quantiles,
-whereas the least squares intervals come from separate regressions of each
-segment with t quantiles on few degrees of freedom. Both condition on the
-estimated joinpoint; the interval of the joinpoint itself comes from the
-profile deviance. Because the uncertainty of the joinpoint location is
-left out, Wald intervals of the segment trends can cover less often than
-95%, most of all when the slope change is small; treat them as conditional
-on the joinpoint.
+The intervals of the segment trends are now close to those of least
+squares. Both allow for the fact that the joinpoint was estimated. The
+information matrix of the likelihood fit includes the joinpoint, and the
+standard errors that follow are those of separate regressions of the
+segments, as in the least squares fit. The rest of the difference lies in
+the dispersion, which the quasi-likelihood fit takes from the largest model
+and the least squares fit from the selected one, and in the quantiles:
+normal here, t on few degrees of freedom there. With a short series and an
+estimated dispersion, normal quantiles make the intervals somewhat too
+narrow. The interval of the joinpoint itself comes from the profile
+deviance.
 
 The number of joinpoints of a likelihood model can also be chosen by a
 sequential Monte Carlo likelihood ratio test, which simulates counts from

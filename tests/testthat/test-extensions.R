@@ -198,3 +198,154 @@ test_that("continuous joinpoint intervals end where the profile crosses the cuto
                c(lower = min(ts[q <= crit]), upper = max(ts[q <= crit])),
                tolerance = 1e-3)
 })
+
+# Count series with a slope change at x = 12.
+jp_counts <- function(x, b = -0.12, at = 12, level = 5, noise = 1) {
+  data.frame(x, z = cos(x), pop = 1e5,
+             cnt = round(exp(level + 0.05 * x + b * pmax(x - at, 0) +
+                               noise * (0.1 * cos(x) + 0.05 * sin(3 * x)))))
+}
+
+test_that("likelihood standard errors allow for the estimated joinpoints", {
+  # Joinpoints between observations: the block of the inverse information of
+  # all parameters, d eta / d tau = -delta I(x > tau), by direct inversion.
+  d <- jp_counts(1:24, at = 12.5)
+  f <- joinpoint(d, x, count = cnt, population = pop, family = "poisson",
+                 kmin = 1, kmax = 1, method = "bic", covariates = ~ z,
+                 jump = 5, control = jp_control(n_grid = 1, aapc_last = 5))
+  m <- f$fits[[1]]$models[["1"]]
+  expect_false(m$tau %in% d$x)
+  de <- m$coef[["delta1"]]
+  Z <- cbind(1, d$x, pmax(d$x - m$tau, 0), f$fits[[1]]$extra,
+             -de * (d$x > m$tau))
+  info <- solve(crossprod(Z * sqrt(m$W)))
+  # Intercept 1, slope 1, intercept 2, slope 2, jump and covariate.
+  A <- rbind(c(1, 0, 0, 0, 0, 0), c(0, 1, 0, 0, 0, 0),
+             c(1, 0, -m$tau, 0, 0, -de), c(0, 1, 1, 0, 0, 0),
+             c(0, 0, 0, 1, 0, 0), c(0, 0, 0, 0, 1, 0))
+  V <- unname(vcov(f))
+  ref <- A %*% info %*% t(A)
+  # Every entry on its own scale, so that the intercepts do not hide the
+  # covariances of the slopes.
+  s <- sqrt(diag(ref))
+  expect_lt(max(abs(V - ref) / outer(s, s)), 1e-6)
+  expect_gt(abs(ref[2, 4]) / (s[2] * s[4]), 0.01)
+  me <- model_estimates(f)
+  expect_equal(me$se[me$parameter == "Slope 2 - Slope 1"], sqrt(info[3, 3]),
+               tolerance = 1e-6)
+  # The weights of the AAPC move with the joinpoint as well.
+  g <- c(0, 1, (24 - m$tau) / 23, 0, 0, -de / 23)
+  a <- aapc(f)
+  z <- qnorm(0.975)
+  se <- (log1p(a$upper / 100) - log1p(a$lower / 100)) / (2 * z)
+  expect_equal(se[1], sqrt(drop(g %*% info %*% g)), tolerance = 1e-6)
+  # A range inside one segment has the interval of its slope.
+  expect_true(a$within_segment[2])
+  expect_equal(se[2], me$se[me$parameter == "Slope 2"], tolerance = 1e-6)
+})
+
+test_that("likelihood and least squares standard errors agree for large counts", {
+  # Both leave out the observation on the joinpoint and differ by their
+  # dispersion only.
+  for (k in 1:2) {
+    d <- jp_counts(1:24, at = if (k == 1) 12 else 9, level = 16,
+                   noise = 0.05)
+    if (k == 2) d$cnt <- round(d$cnt * exp(0.2 * pmax(d$x - 16, 0)))
+    fit <- function(...) {
+      joinpoint(d, x, count = cnt, population = pop, kmin = k, kmax = k,
+                method = "bic", ci_method = "parametric", ...)
+    }
+    fp <- fit(family = "poisson", overdispersion = TRUE)
+    fl <- fit()
+    expect_equal(joinpoints(fp)$estimate, joinpoints(fl)$estimate)
+    expect_true(all(joinpoints(fp)$estimate %in% d$x))
+    ratio <- diag(vcov(fp)) / diag(vcov(fl))
+    expect_equal(unname(ratio / ratio[1]), rep(1, 2 * (k + 1)),
+                 tolerance = 0.02)
+    expect_equal(cov2cor(vcov(fp)), cov2cor(vcov(fl)), tolerance = 0.02)
+  }
+})
+
+test_that("likelihood models without joinpoints keep the usual standard errors", {
+  d <- jp_counts(1:15, b = 0)
+  for (o in c(FALSE, TRUE)) {
+    f <- joinpoint(d, x, count = cnt, population = pop, family = "poisson",
+                   kmax = 0, method = "bic", overdispersion = o)
+    phi <- model_selection(f)$criteria$dispersion
+    ref <- vcov(glm(cnt ~ x + offset(log(pop)), family = poisson(), data = d,
+                    control = glm.control(epsilon = 1e-14)))
+    expect_equal(unname(vcov(f)), unname(phi * ref), tolerance = 1e-6,
+                 ignore_attr = TRUE)
+    expect_equal(model_estimates(f)$df, c(Inf, Inf))
+    a <- aapc(f)
+    expect_equal(log1p(c(a$lower, a$upper) / 100),
+                 coef(f)[["Slope 1"]] +
+                   c(-1, 1) * qnorm(0.975) * sqrt(phi * ref[2, 2]),
+                 tolerance = 1e-6)
+  }
+})
+
+test_that("likelihood standard errors do not depend on a small slope change", {
+  # The step -delta I(x > tau) vanishes with delta; the lines of the segments
+  # keep their standard errors.
+  d <- data.frame(x = 1:20, pop = 1e5, cnt = 1000)
+  d$cnt[14] <- 1001
+  f <- joinpoint(d, x, count = cnt, population = pop, family = "poisson",
+                 kmin = 1, kmax = 1, method = "bic")
+  m <- f$fits[[1]]$models[["1"]]
+  expect_lt(abs(m$coef[["delta1"]]), 1e-3)
+  se <- vapply(split(d$x[d$x != m$tau], d$x[d$x != m$tau] > m$tau), function(u) {
+    1 / sqrt(1000 * sum((u - mean(u))^2))
+  }, numeric(1))
+  expect_equal(m$se_slopes, unname(se), tolerance = 1e-3)
+  expect_true(is.finite(aapc(f)$lower))
+})
+
+test_that("likelihood parameters without information have no standard error", {
+  # One observation beyond the joinpoint does not determine a line.
+  d <- jp_counts(1:12, b = 3, at = 11)
+  f <- joinpoint(d, x, count = cnt, population = pop, family = "poisson",
+                 kmin = 1, kmax = 1, method = "bic",
+                 control = jp_control(min_obs_end = 1,
+                                      aapc_ranges = list(c(1, 9))))
+  expect_equal(joinpoints(f)$estimate, 11)
+  a <- apc(f)
+  expect_true(is.finite(a$lower[1]) && is.na(a$lower[2]))
+  expect_equal(is.na(aapc(f)$lower), c(TRUE, FALSE))
+  expect_s3_class(jp_table(f), "data.frame")
+  # A covariate that equals the line of the second segment away from the
+  # joinpoint: the fit exists, the separate line of that segment does not.
+  d <- jp_counts(1:15, at = 7)
+  d$z <- pmax(d$x - 7, 0) + (d$x == 7)
+  f <- joinpoint(d, x, count = cnt, population = pop, family = "poisson",
+                 kmin = 1, kmax = 1, method = "bic", covariates = ~ z)
+  expect_equal(joinpoints(f)$estimate, 7)
+  me <- model_estimates(f)
+  expect_true(is.na(me$se[me$parameter == "Slope 2"]))
+  expect_true(is.finite(me$se[me$parameter == "Slope 1"]))
+  # No maximum likelihood estimate: nothing is reported, for any quantity.
+  d <- data.frame(x = 1:12, n = 100, ev = rep(c(0, 100), each = 6))
+  f <- suppressWarnings(joinpoint(d, x, count = ev, population = n,
+                                  family = "binomial", kmin = 1, kmax = 1,
+                                  method = "bic"))
+  expect_true(all(is.na(vcov(f))))
+  expect_true(is.na(aapc(f)$lower))
+})
+
+test_that("AAPC limits on a joinpoint belong to the segment inside the range", {
+  d <- jp_counts(1:24)
+  f <- joinpoint(d, x, count = cnt, population = pop, family = "poisson",
+                 kmin = 1, kmax = 1, method = "bic")
+  tau <- joinpoints(f)$estimate
+  a <- aapc(f, ranges = list(c(1, tau), c(tau, 24)))
+  s <- apc(f)
+  # Without common coefficients the segment lines are uncorrelated.
+  expect_equal(cov2cor(vcov(f))["Slope 1", "Slope 2"], 0, tolerance = 1e-8)
+  expect_equal(a$lower, s$lower)
+  expect_equal(a$upper, s$upper)
+  # Shifting x far from zero does not change the interval.
+  far <- joinpoint(transform(d, x = x + 1e6), x, count = cnt, population = pop,
+                   family = "poisson", kmin = 1, kmax = 1, method = "bic")
+  expect_equal(aapc(far)[c("lower", "upper")], aapc(f)[c("lower", "upper")],
+               tolerance = 1e-6)
+})

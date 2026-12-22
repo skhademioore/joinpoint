@@ -203,14 +203,23 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
 #'   locations: `"empirical"` (empirical quantile, the default for least
 #'   squares fits with grid joinpoints) or `"parametric"` (the only method for
 #'   Poisson and binomial fits and for continuous joinpoints). Parametric
-#'   intervals condition on the estimated joinpoints, except the interval of
-#'   a joinpoint location; for Poisson and binomial fits they are Wald
-#'   intervals and the joinpoint interval is based on the profile deviance.
-#'   Ignoring the uncertainty of estimated joinpoints, parametric intervals
-#'   of segment trends can cover less often than their nominal level,
-#'   especially for small slope changes. Empirical quantile intervals
-#'   re-estimate the joinpoints in every resample. All intervals condition
-#'   on the selected number of joinpoints.
+#'   standard errors of segment trends come from separate regressions of the
+#'   segments, which allows for estimated joinpoints in large samples. For
+#'   Poisson and binomial fits these are Wald intervals with normal quantiles:
+#'   their covariance is the inverse information of all parameters, joinpoints
+#'   included, and also holds for the AAPC, whose weights depend on the
+#'   joinpoints; the interval of a joinpoint is based on the profile deviance.
+#'   A segment with fewer than two observations beside its joinpoints gets no
+#'   interval. Parametric intervals rest on large samples: in simulations 95%
+#'   intervals covered about 90% when a slope change was small for the
+#'   precision of the data, and up to 99% when a very large change fell
+#'   exactly on an observed `x`, where the joinpoint is always found. A large
+#'   change between two observations needs candidates there (`n_grid` in
+#'   [jp_control()]); otherwise the intervals can miss it. With
+#'   `overdispersion = TRUE` and few observations they cover less, since
+#'   normal quantiles ignore that the dispersion is estimated. Empirical
+#'   quantile intervals re-estimate the joinpoints in every resample. All
+#'   intervals condition on the selected number of joinpoints.
 #' @param covariates Optional one-sided formula of covariates adjusted for in
 #'   every segment, for example `~ factor(month)` for seasonality. The
 #'   covariates are centered, so the fitted trend refers to their average.
