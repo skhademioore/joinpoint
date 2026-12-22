@@ -28,7 +28,8 @@ jp_control(
   infeasible = c("reduce", "recommended", "skip"),
   tau_interval = c("lerman", "literal"),
   time_budget = 60,
-  engine = c("compiled", "R")
+  engine = c("compiled", "R"),
+  aapc_variance = c("first-last", "nci")
 )
 }
 \arguments{
@@ -129,6 +130,24 @@ simulated series of permutation tests and empirical quantile intervals.
 The package needs its compiled code with either engine. Continuous
 joinpoints and the Poisson and logistic models have their own searches,
 which this option does not affect.}
+
+\item{aapc_variance}{Parametric interval of an AAPC whose range spans
+several segments. \code{"first-last"} (default): the AAPC on the log scale is
+the difference of the fitted trend at the two ends of the range divided
+by its length, so its variance follows from the lines of the first and
+the last segment and allows for the estimated joinpoints; the interval
+uses t quantiles (Kim et al. 2017, section 3; Muggeo 2010). \code{"nci"}: the
+interval of Clegg et al. (2009) used by the NCI Joinpoint program, which
+takes the segment lengths as known and the slopes as uncorrelated and
+uses normal quantiles. Its standard error is far too large for the whole
+series but can be too small for a shorter range around a joinpoint. The
+two agree for a range inside one segment, and empirical quantile
+intervals do not depend on this setting. The first-last interval is
+approximate: in simulations with the number of joinpoints known, the
+95\% interval covered the AAPC of the whole series in 91 to 96\% of the
+samples and that of a short range around a joinpoint in 86 to 97\%, least
+with weak changes of slope. When weak changes are missed by the
+selection, any interval covers less.}
 }
 \value{
 A list of class \code{jp_control}.
@@ -143,4 +162,16 @@ jp_control(n_grid = 1, aapc_last = c(5, 10))
 \references{
 Besag J, Clifford P (1991). Sequential Monte Carlo p-values.
 Biometrika 78:301-304.
+
+Clegg LX, Hankey BF, Tiwari R, Feuer EJ, Edwards BK (2009). Estimating
+average annual percent change in trend analysis. Statistics in Medicine
+28:3670-3682.
+
+Kim HJ, Luo J, Chen HS, et al. (2017). Improved confidence interval for
+average annual percent change in trend analysis. Statistics in Medicine
+36:3059-3074. \doi{10.1002/sim.7344}
+
+Muggeo VMR (2010). Comment on 'Estimating average annual per cent change
+in trend analysis' by Clegg et al. Statistics in Medicine 29:1958-1960.
+\doi{10.1002/sim.3850}
 }

@@ -59,14 +59,44 @@ jp_apc_table <- function(model, alpha, ci_method, eq = NULL) {
   out
 }
 
+# Standard error of the average slope over [a, e] with estimated joinpoints.
+# The fitted trend is continuous, so the average is (f(e) - f(a)) / (e - a):
+# its weights move with the joinpoints, but only the lines of the segments
+# that hold a and e matter (the first-last form of Kim et al. 2017, equal to
+# the delta method of Muggeo 2010). A limit on a joinpoint belongs to the
+# segment inside the range, so that a range equal to one segment has the
+# standard error of its slope; the derivative with respect to the joinpoint
+# has a kink there, and the segment outside would give another value. The
+# jump of a coding change is a coefficient of its own and no part of the
+# trend f. `ends` holds the covariance of the segment lines with their
+# intercepts at x = ctr.
+jp_ends_se <- function(ends, tau, a, e) {
+  ja <- findInterval(a, tau) + 1L
+  je <- findInterval(e, tau, left.open = TRUE) + 1L
+  g <- numeric(ncol(ends$V))
+  if (ja == je) {
+    g[2L * ja] <- 1
+  } else {
+    g[2L * je - 1:0] <- c(1, e - ends$ctr) / (e - a)
+    g[2L * ja - 1:0] <- -c(1, a - ends$ctr) / (e - a)
+  }
+  nz <- g != 0
+  sqrt(drop(g[nz] %*% ends$V[nz, nz, drop = FALSE] %*% g[nz]))
+}
+
 # AAPC table for the requested ranges (list of c(start, end) with labels).
-jp_aapc_table <- function(model, ranges, alpha, ci_method, eq = NULL) {
+# `variance = "nci"` is the parametric interval of Clegg et al. (2009): fixed
+# weights, independent slopes and normal quantiles over several segments.
+jp_aapc_table <- function(model, ranges, alpha, ci_method, eq = NULL,
+                          variance = "first-last") {
   if (!length(ranges)) {
     return(NULL)
   }
   log <- model$log
   b <- model$slopes
   V <- model$vcov_slopes
+  nci <- identical(variance, "nci")
+  if (nci) V[row(V) != col(V)] <- 0
   rows <- lapply(seq_along(ranges), function(i) {
     a <- ranges[[i]][1L]
     e <- ranges[[i]][2L]
@@ -90,14 +120,14 @@ jp_aapc_table <- function(model, ranges, alpha, ci_method, eq = NULL) {
       row$p_value <- jp_eq_pvalue(th, jp_slope_tol(model, model$x))
       row$se_log <- stats::sd(th, na.rm = TRUE)
     } else {
-      # Only segments inside the range enter the variance.
-      nz <- w > 1e-12
-      se <- if (is.null(model$vcov_ends)) {
+      se <- if (nci || is.null(model$vcov_ends)) {
+        # Only segments inside the range enter the variance.
+        nz <- w > 1e-12
         sqrt(drop(t(w[nz]) %*% V[nz, nz, drop = FALSE] %*% w[nz]))
       } else {
         jp_ends_se(model$vcov_ends, model$tau, a, e)
       }
-      if (single) {
+      if (single || !nci) {
         df <- model$df
         crit <- if (df > 0) stats::qt(1 - alpha / 2, df) else NA_real_
         p <- if (df > 0) 2 * stats::pt(-abs(mu / se), df) else NA_real_

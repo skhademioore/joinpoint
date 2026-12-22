@@ -101,15 +101,16 @@ jp_report(fit, "report.qmd")               # Quarto report (also .Rmd, .html, .d
 | Continuous joinpoints, exact least squares | `continuous = TRUE` | Hudson (1966) |
 | Poisson and logistic joinpoint models, exact maximum likelihood, optional quasi-likelihood dispersion | `family = `, `overdispersion = ` | Czajkowski et al. (2008) |
 | Covariates such as seasonal terms | `covariates = ` | |
-| BIC, BIC3, weighted BIC, data dependent selection | `method = ` | Kim et al. (2023) |
+| BIC, BIC3, weighted BIC and its alternative, data dependent selection | `method = ` | Kim et al. (2023) |
 | Modified BIC | `method = "mbic"` | Zhang and Siegmund (2007) |
 | Sequential permutation test | `method = "permutation"` | Kim et al. (2000) |
 | Sequential Monte Carlo likelihood ratio test | `method = "lrt"` | Czajkowski et al. (2008) |
 | Early stopping of the Monte Carlo tests | `jp_control(n_exceed = )` | Besag and Clifford (1991) |
 | Minimum APC difference worth detecting | `jp_control(madwd = )` | |
-| Parametric intervals: APC, AAPC, joinpoint location | `ci_method = "parametric"` | Clegg et al. (2009); Lerman (1980) |
+| Parametric intervals: APC, AAPC, joinpoint location | `ci_method = "parametric"` | Kim et al. (2017); Lerman (1980) |
 | Empirical quantile intervals and p values | `ci_method = "empirical"` | Kim et al. (2017, 2022) |
 | AAPC for the full range, last N observations and custom ranges | `jp_control(aapc_full, aapc_last, aapc_ranges)` | Clegg et al. (2009) |
+| AAPC interval and comparison of the NCI Joinpoint program | `jp_control(aapc_variance = "nci")` | Clegg et al. (2009) |
 | Exclusion of data points, shifted x values | `exclude = `, `shift = ` | |
 | Jump model and comparability ratio model | `jump = `, `comparability_ratio = ` | Chen et al. (2020) |
 | Pairwise tests of parallelism and coincidence, AAPC comparison, multiplicity adjustment | `jp_compare()` | Kim et al. (2004) |

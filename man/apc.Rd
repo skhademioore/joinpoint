@@ -36,6 +36,20 @@ joinpoint locations with confidence intervals.
 For linear models (\code{log = FALSE}) \code{aapc()} returns the average annual
 change (AAC), the length weighted mean of the segment slopes over the
 range, with the same interval construction as the AAPC.
+
+The AAPC is the average slope of the fitted trend over the range: on the
+log scale, the difference of the trend at the two ends divided by the
+length of the range. Its parametric variance is that of this difference
+(Kim et al. 2017; see \code{aapc_variance} in \code{\link[=jp_control]{jp_control()}} for the interval of
+the NCI Joinpoint program). When an end of the range lies on a joinpoint,
+the segment inside the range is used, so the AAPC of a range equal to one
+segment has the interval of its APC. The standard error changes abruptly
+there: with the joinpoint estimated slightly further inside the range, the
+other segment would hold the end. In a jump model the trend excludes
+the jump, so a coding change inside the range does not count as a change
+of the rate. The interval is missing when the segment at either end is not
+estimable, or when the range includes a jump that cannot be separated from
+a joinpoint next to it.
 }
 \examples{
 tb <- subset(us_mortality, cause == "Tuberculosis")
@@ -43,4 +57,9 @@ fit <- joinpoint(tb, year, rate, kmax = 3, ci_method = "parametric")
 apc(fit)
 aapc(fit)
 joinpoints(fit)
+}
+\references{
+Kim HJ, Luo J, Chen HS, et al. (2017). Improved confidence interval for
+average annual percent change in trend analysis. Statistics in Medicine
+36:3059-3074. \doi{10.1002/sim.7344}
 }

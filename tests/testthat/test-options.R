@@ -1,7 +1,7 @@
 d <- subset(us_mortality, cause == "Stroke")
 
 test_that("selection methods run and pick a model within bounds", {
-  for (m in c("wbic", "bic", "bic3", "mbic", "dds")) {
+  for (m in c("wbic", "wbic_alt", "bic", "bic3", "mbic", "dds")) {
     fit <- joinpoint(d, year, rate, kmax = 3, method = m,
                      ci_method = "parametric")
     k <- fit$fits[[1]]$k_selected
@@ -109,4 +109,41 @@ test_that("control settings and model limits are validated", {
   tb <- subset(us_mortality, cause == "Tuberculosis")
   expect_error(joinpoint(tb, year, rate, kmin = -1), "whole numbers")
   expect_error(joinpoint(tb, year, rate, kmax = 1.5), "whole numbers")
+})
+
+test_that("wbic_alt weights BIC3 by the smallest local partial R squared", {
+  pick <- function(m, ...) {
+    f <- joinpoint(..., kmax = 3, method = m)
+    list(crit = model_selection(f)$criteria, fit = f$fits[[1]], obj = f)
+  }
+  counts <- transform(d, deaths = round(rate * 200), pop = 2e7)
+  runs <- list(
+    function(m) pick(m, d, year, rate, ci_method = "parametric"),
+    function(m) pick(m, counts, year, count = deaths, population = pop,
+                     family = "poisson", overdispersion = TRUE)
+  )
+  for (run in runs) {
+    lo <- run("wbic_alt")
+    hi <- run("wbic")$crit
+    cr <- lo$crit
+    expect_true(is.na(cr$weight[1]))
+    expect_equal(cr$weight[2], hi$weight[2])
+    expect_true(all(cr$weight[3:4] < hi$weight[3:4]))
+    w <- ifelse(is.na(cr$weight), 0, cr$weight)
+    expect_equal(cr$wbic_alt, (1 - w) * cr$bic + w * cr$bic3)
+    expect_equal(lo$fit$k_selected, cr$joinpoints[which.min(cr$wbic_alt)])
+    expect_s3_class(plot_selection(lo$obj), "ggplot")
+    expect_s3_class(plot_models(lo$obj), "ggplot")
+  }
+  # The weight is the partial R squared of the slope change over the two
+  # segments next to the joinpoint.
+  m <- pick("wbic_alt", d, year, rate, ci_method = "parametric")
+  tau <- m$fit$models[["2"]]$tau
+  e <- c(min(d$year) - 1, tau, max(d$year))
+  r2 <- sapply(1:2, function(i) {
+    s <- d[d$year > e[i] & d$year <= e[i + 2], ]
+    h <- pmax(s$year - tau[i], 0)
+    1 - deviance(lm(log(rate) ~ year + h, s)) / deviance(lm(log(rate) ~ year, s))
+  })
+  expect_equal(m$crit$weight[3], min(r2), tolerance = 1e-6)
 })

@@ -67,8 +67,10 @@ more than 5% per year between 1972 and 1985, and slowed afterwards.
 ## Comparing AAPCs
 
 When the curves are not parallel, the AAPCs of the two groups are compared
-over the same ranges, using a normal approximation for the difference of
-independent estimates. The table printed above is stored with
+over the same ranges. Equal AAPCs are equal average slopes on the log scale,
+so the test is a t test of the difference of these slopes, with
+Satterthwaite's degrees of freedom; the difference and its interval are given
+in percentage points. The table printed above is stored with
 the comparison:
 
 ```{r}
@@ -79,6 +81,17 @@ attr(par_test, "aapc")[, c("range", "difference", "lower", "upper",
 Over 1950 to 1998 stroke mortality fell faster than heart disease mortality.
 Comparing AAPCs over a common period is often more meaningful than comparing
 the final segments of the two series, which can differ greatly in length.
+
+Two series can also have equal AAPCs without being parallel, and a small
+difference between AAPCs can be of interest when parallelism is not rejected.
+`jp_compare(fit, aapc_pairs = "all")` compares the AAPCs of every pair,
+whatever the result of its first test. This is also the choice when the AAPCs
+are the question from the start: the error rate of a comparison made only
+after a rejected first test has not been established. With
+`aapc_variance = "nci"` the comparison is the z test of the NCI Joinpoint
+program. Its variances are too large for AAPCs over the whole series, so that
+it misses real differences, and can be too small over a short range around a
+joinpoint.
 
 ## When comparisons are valid
 
@@ -94,6 +107,10 @@ consequences:
   `permute = "all"` very conservative for positively correlated series. The
   documentation of the NCI Joinpoint software advises against the test for
   correlated series; a total and its own subgroup should not be compared.
+- The comparison of AAPCs takes the groups as independent as well. For groups
+  that share people, such as a state and the whole nation, it is too
+  conservative over the same period and misses differences (Li and Tiwari
+  2008). Compare the state with the rest of the nation instead.
 - Very unequal weights, such as a rare and a common cause analyzed with
   Poisson variance, let the more precise series dominate the joint fit. The
   test within years then rejects somewhat too often; `permute = "all"` is
@@ -105,7 +122,10 @@ consequences:
 The comparison requires uncorrelated errors and the same years in both
 series; `jp_compare()` checks both.
 
-## Reference
+## References
 
 Kim HJ, Fay MP, Yu B, Barrett MJ, Feuer EJ (2004). Comparability of
 segmented line regression models. *Biometrics* 60:1005-1014.
+
+Li Y, Tiwari RC (2008). Comparing trends in cancer rates across overlapping
+regions. *Biometrics* 64:1280-1286.
