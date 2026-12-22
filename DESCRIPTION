@@ -33,9 +33,11 @@ Depends:
 Imports:
     ggplot2 (>= 4.0.0),
     grDevices,
+    parallel,
     Rcpp,
     scales (>= 1.3.0),
     stats,
+    tools,
     utils
 LinkingTo:
     Rcpp

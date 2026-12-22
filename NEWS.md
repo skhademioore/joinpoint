@@ -206,6 +206,13 @@
   the boundary of Fay, Kim and Hachey (2007) and Kim (2010), with valid p
   values at the stopping point. The default, `"none"`, still runs all
   `n_perm` simulations.
+* `jp_control(cores = )` fits the series given by `by` in several processes,
+  using the parallel package: forked processes where that is safe, new R
+  processes on Windows and in graphical front ends. `jp_compare()` (by
+  default with the setting of the fit) compares several pairs and
+  `jp_cluster()` analyzes several cohorts at the same time. Results,
+  messages, warnings and skipped series are the same for any number of
+  processes. The default is one process.
 
 # joinpoint 0.1.0
 

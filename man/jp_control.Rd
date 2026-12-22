@@ -32,7 +32,8 @@ jp_control(
   aapc_variance = c("first-last", "nci"),
   tau_limits = c("between", "nci"),
   early_stop = c("none", "curtailed", "bvalue"),
-  eq_support = c("kim2017", "kim2022")
+  eq_support = c("kim2017", "kim2022"),
+  cores = 1
 )
 }
 \arguments{
@@ -194,6 +195,9 @@ the NCI Joinpoint software documents for Hudson's method.}
 method can go beyond the observed ones: the rule of Kim et al. (2017),
 \code{"kim2017"}, or that of Kim et al. (2022), \code{"kim2022"}, which gives
 narrower intervals. The default is \code{"kim2017"}. See Details.}
+
+\item{cores}{Number of processes that fit the series given by \code{by}
+(default 1). See the section on parallel computing.}
 }
 \value{
 A list of class \code{jp_control}.
@@ -249,8 +253,35 @@ the fitted curve). With weights or correlated errors the
 standardized residuals need not average zero, and without centering the
 resampled trends would be shifted.
 }
+\section{Parallel computing}{
+
+With \code{cores} above 1, \code{\link[=joinpoint]{joinpoint()}} fits several series at the same time,
+\code{\link[=jp_cluster]{jp_cluster()}} analyzes several cohorts at the same time, and
+\code{\link[=jp_compare]{jp_compare()}} several pairs. One series, cohort or pair is not divided, so
+more processes than there are of them are not used. The package never uses
+more than one process unless asked to; \code{parallel::detectCores()} gives the
+number of cores of the computer, and each process needs memory of its own.
+
+The results do not depend on \code{cores}, with either \code{seed_mode}. When a
+seed that is used is \code{NULL}, the simulations of a series continue the
+random numbers of the series before it, so one process is used, with a
+message. Messages and warnings of all series are given in the usual order
+once all are fitted. \code{time_budget} applies to each series and to the time
+it takes in one process: more \code{cores} shorten the wait but never change the
+models that are compared.
+
+The processes are forked from the current one where that is safe. On
+Windows and in graphical front ends such as RStudio new R processes are
+started instead, which takes about a second and needs the package to be
+installed. The processes end with the call, also when it is interrupted.
+In a process that was itself forked by the parallel package (for example
+inside \code{parallel::mclapply()}) the series are fitted in that process.
+}
+
 \examples{
 jp_control(n_grid = 1, aapc_last = c(5, 10))
+# Two processes for data with many series
+jp_control(cores = 2)$cores
 }
 \references{
 Besag J, Clifford P (1991). Sequential Monte Carlo p-values.

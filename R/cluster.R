@@ -252,7 +252,7 @@ jp_cluster <- function(data, x, count, population, age, standard, by = NULL,
   cohorts <- if (is.null(by)) list(seq_len(nrow(data))) else {
     unname(jp_split_keys(data[by]))
   }
-  res <- lapply(cohorts, function(i) {
+  prepare <- function(i) {
     d <- data[i, , drop = FALSE]
     x <- sort(unique(d[[xn]]))
     pos <- cbind(match(d[[xn]], x), match(as.character(d[[an]]), ages))
@@ -269,10 +269,14 @@ jp_cluster <- function(data, x, count, population, age, standard, by = NULL,
       stop("Every age group of the data needs a row in every cohort.",
            call. = FALSE)
     }
-    jp_cluster_one(x, C, P, D, Sd[1L, ], ages, min_count, compression, method,
-                   max_clusters, madwd, kmin, kmax, control, rate_per,
-                   standardize, order, partitions)
-  })
+    list(x, C, P, D, Sd[1L, ], ages, min_count, compression, method,
+         max_clusters, madwd, kmin, kmax, control, rate_per, standardize,
+         order, partitions)
+  }
+  cluster_one <- jp_parallel(cohorts, prepare, jp_cluster_task, control$cores,
+                             method == "permutation" &&
+                               is.null(control$perm_seed))
+  res <- lapply(seq_along(cohorts), cluster_one)
   keys <- if (is.null(by)) NULL else {
     do.call(rbind, lapply(cohorts, function(i) data[i[1L], by, drop = FALSE]))
   }
@@ -308,6 +312,9 @@ jp_cluster <- function(data, x, count, population, age, standard, by = NULL,
                     partitions = partitions)
   ), class = "jp_cluster")
 }
+
+# One task of jp_parallel(): `a` holds the arguments of jp_cluster_one().
+jp_cluster_task <- function(a) do.call("jp_cluster_one", a)
 
 jp_cluster_one <- function(x, C, P, D, std, ages, min_count, compression,
                            method, max_clusters, madwd, kmin, kmax, ctrl,
