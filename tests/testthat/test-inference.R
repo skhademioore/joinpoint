@@ -48,11 +48,13 @@ test_that("the comparability ratio uncertainty is shared or per observation", {
   S <- one(fit(.4, se = se))$S
   expect_equal(S[1, 2], .4 / 4)
   expect_equal(S[1, 12], 0)
-  # The NCI form: Var(log(CR r)) = Var(log r) + cr_variance / CR^2 for each
-  # old coding observation, no covariance, and nothing with constant variance.
+  # The NCI form for each old coding observation: the variance of a product,
+  # CR^2 Var(r) + r^2 Var(CR) + Var(r) Var(CR), over (CR r)^2; no covariance,
+  # and nothing with constant variance.
   S <- one(fit(.4, se = se, cr_covariance = "nci"))$S
   r <- d$y
-  expect_equal(S[1:6], (d$se[1:6] / r[1:6])^2 + .4 / 4)
+  vr <- (d$se[1:6] / r[1:6])^2
+  expect_equal(S[1:6], vr + .4 / 4 + vr * .4 / 4)
   expect_equal(S[7:12], (d$se[7:12] / r[7:12])^2)
   expect_equal(vcov(fit(.4, cr_covariance = "nci")), vcov(fit(0)))
 })
@@ -163,6 +165,117 @@ test_that("the known comparability ratio variance is not rescaled", {
   expect_error(joinpoint(d, x, y, jump = 10, comparability_ratio = 2,
                          cr_variance = .4, kmax = 0, ci_method = "parametric"),
                "degenerate")
+})
+
+test_that("the shared ratio covariance estimates its scale as other fits do", {
+  set.seed(7)
+  x <- 1:20
+  d <- data.frame(x, y = exp(2 + .03 * x - .1 * pmax(x - 10, 0) +
+                               rnorm(20, sd = .05)))
+  fit <- function(v, ...) {
+    joinpoint(d, x, y, jump = 7, comparability_ratio = 1, cr_variance = v,
+              method = "bic", ci_method = "parametric", ...)
+  }
+  # The scale leaves the largest model a residual sum of squares equal to its
+  # degrees of freedom, n - 2 (k + 1).
+  f <- one(fit(.02^2, kmax = 3))
+  expect_equal(f$models[["3"]]$sse, 12, tolerance = 1e-6)
+  # Also when the ratio uncertainty moves its joinpoints.
+  f <- one(fit(.5^2, kmax = 2, control = jp_control(n_grid = 3)))
+  expect_equal(f$models[["2"]]$sse, 14, tolerance = 1e-6)
+  # Whatever the largest model, a negligible ratio variance changes nothing.
+  for (k in c("0", "1", "2", "3")) {
+    m0 <- one(fit(0, kmax = 3))$models[[k]]
+    m1 <- one(fit(1e-12, kmax = 3))$models[[k]]
+    expect_equal(m1$se_slopes, m0$se_slopes, tolerance = 1e-5)
+    expect_equal(m1$apc$p_value, m0$apc$p_value, tolerance = 1e-4)
+  }
+  # The shortest series for one joinpoint has one residual degree of freedom.
+  d <- d[1:7, ]
+  s <- joinpoint(d, x, y, jump = 4, comparability_ratio = 1,
+                 cr_variance = .02^2, kmin = 1, kmax = 1, method = "bic",
+                 ci_method = "parametric")
+  expect_true(is.finite(apc(s)$estimate[1]))
+})
+
+test_that("the ratio of a jump model agrees with its jump", {
+  set.seed(3)
+  d <- data.frame(x = 1:12, y = exp(2 + .02 * (1:12) + .1 * (1:12 > 6) +
+                                      rnorm(12, sd = .05)))
+  f <- joinpoint(d, x, y, jump = 6, kmax = 0, ci_method = "parametric",
+                 control = jp_control(alpha_jump = .1))
+  j <- jump_estimates(f)
+  ref <- summary(lm(log(y) ~ x + I(x > 6), d))$coefficients[3, ]
+  lim <- ref[[1]] + c(-1, 1) * qt(.95, 9) * ref[[2]]
+  expect_equal(c(j$lower[1], j$upper[1]), lim)
+  expect_equal(c(j$lower[2], j$upper[2]), exp(lim))
+  expect_equal(j$se[2], exp(ref[[1]]) * ref[[2]])
+  expect_equal(j$p_value, rep(ref[[4]], 2))
+  expect_false(any(j$confounded))
+})
+
+test_that("the jump interval allows for the estimated joinpoints", {
+  set.seed(11)
+  x <- 1:20
+  J <- as.numeric(x > 14)
+  y <- 2 + .03 * x - .1 * pmax(x - 6, 0) + .2 * J + rnorm(20, sd = .05)
+  f <- joinpoint(data.frame(x, y = exp(y)), x, y, jump = 14, kmin = 1,
+                 kmax = 1, ci_method = "parametric")
+  j <- jump_estimates(f)
+  # Reference: the smallest SSE over the placements, with the jump fixed.
+  sse <- function(g) {
+    min(vapply(3:18, function(t) {
+      deviance(lm(y - g * J ~ x + pmax(x - t, 0)))
+    }, numeric(1)))
+  }
+  m <- one(f)$models[[1]]
+  crit <- m$sse * (1 + qf(.95, 1, 15) / 15)
+  expect_equal(sse(j$lower[1]), crit, tolerance = 1e-6)
+  expect_equal(sse(j$upper[1]), crit, tolerance = 1e-6)
+  expect_equal(j$test_statistic[1]^2, (sse(0) - m$sse) / (m$sse / 15),
+               tolerance = 1e-6)
+  expect_equal(j$lower[2], exp(j$lower[1]))
+  expect_false(any(j$confounded))
+})
+
+test_that("a joinpoint next to the coding change is flagged", {
+  set.seed(4)
+  x <- 1:24
+  d <- data.frame(x, y = exp(.03 * x - .3 * pmax(x - 12, 0) +
+                               .2 * (x > 12) + rnorm(24, sd = .05)))
+  expect_warning(
+    f <- joinpoint(d, x, y, jump = 12, kmin = 1, kmax = 1,
+                   ci_method = "parametric"),
+    "cannot be told apart from the coding change")
+  j <- jump_estimates(f)
+  expect_true(all(j$confounded))
+  expect_true(is.na(j$se[1]))
+  # Joinpoints at 12 and 13 fit equally well with jumps that differ by the
+  # change of slope; the interval contains both.
+  J <- as.numeric(x > 12)
+  g <- vapply(12:13, function(t) {
+    coef(lm(log(y) ~ x + pmax(x - t, 0) + J, d))[["J"]]
+  }, numeric(1))
+  expect_gt(abs(diff(g)), .2)
+  expect_true(all(g >= j$lower[1] & g <= j$upper[1]))
+})
+
+test_that("a supplied comparability ratio is tested against 1", {
+  d <- data.frame(x = 1:12, y = exp(.1 * 1:12 + .01 * sin(1:12)))
+  fit <- function(v) {
+    joinpoint(d, x, y, jump = 6, comparability_ratio = 1.05, cr_variance = v,
+              kmax = 1, ci_method = "parametric")
+  }
+  j <- jump_estimates(fit(.02^2))
+  expect_equal(nrow(j), 1L)
+  expect_equal(j$test_statistic, 2.5)
+  expect_equal(j$p_value, 2 * pnorm(-2.5))
+  expect_equal(c(j$lower, j$upper), 1.05 + c(-1, 1) * qnorm(.975) * .02)
+  expect_equal(nrow(jump_estimates(fit(.02^2), model = "all")), 2L)
+  # Without a variance the ratio is shown untested.
+  j <- jump_estimates(fit(0))
+  expect_equal(j$estimate, 1.05)
+  expect_true(is.na(j$p_value))
 })
 
 test_that("estimated autocorrelation respects the gaps of excluded rows", {
@@ -316,4 +429,31 @@ test_that("too few time points for the permutation within them are reported", {
   expect_no_warning(jp_compare(short, n_perm = 99, permute = "all"))
   expect_no_warning(jp_compare(L(pair_data(6), by = "g", kmax = 0),
                                n_perm = 99, permute = "nci"))
+})
+
+test_that("likelihood fits allow for joinpoints in the jump or withhold it", {
+  x <- 1:24
+  fit <- function(tau) {
+    mu <- 400 * exp(.03 * x + .2 * (x > 16) - .15 * pmax(x - tau, 0))
+    d <- data.frame(x, n = round(mu * (1 + .02 * sin(7 * x))), pop = 1e5)
+    joinpoint(d, x, count = n, population = pop, family = "poisson",
+              jump = 16, kmin = 1, kmax = 1)
+  }
+  f <- fit(7)
+  m <- one(f)$models[[1]]
+  j <- jump_estimates(f)
+  expect_false(j$confounded[1])
+  # Reference: a separate line in every segment with the weights of the fit.
+  on <- !(x %in% m$tau)
+  s2 <- as.numeric(x > m$tau)
+  X <- cbind(1, x, s2, s2 * x, x > 16)[on, ]
+  w <- fitted(f)[on]
+  expect_equal(j$se[1], sqrt(solve(crossprod(X, w * X))[5, 5]),
+               tolerance = 1e-3)
+  expect_equal(j$upper[1], j$estimate[1] + qnorm(.975) * j$se[1])
+  # A joinpoint next to the coding change is not separable from the jump.
+  expect_warning(f <- fit(16), "cannot be told apart")
+  j <- jump_estimates(f)
+  expect_true(all(j$confounded))
+  if (joinpoints(f)$estimate %in% 16:17) expect_true(all(is.na(j$lower)))
 })

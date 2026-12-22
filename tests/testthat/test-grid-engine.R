@@ -200,7 +200,15 @@ test_that("every analysis uses the chosen engine", {
       cl <- jp_cluster(ages, year, count, pop, age, std, kmax = 1,
                        method = "permutation", ci_method = "parametric",
                        control = ctrl)
-      list(apc(ar), model_selection(pm),
+      # Coding changes: the scan of the jump and the scale of the ratio.
+      hd <- subset(us_mortality, cause == "Heart Disease" & year >= 1965)
+      cc <- function(...) {
+        joinpoint(hd, year, rate, jump = 1978, kmin = 1, kmax = 1,
+                  ci_method = "parametric", control = ctrl, ...)
+      }
+      jm <- suppressWarnings(cc())
+      cr <- cc(comparability_ratio = 1.03, cr_variance = 0.01^2)
+      list(apc(ar), jump_estimates(jm), apc(cr), model_selection(pm),
            as.data.frame(jp_compare(pm, n_perm = 19))$p_value, cl$selection)
     }))
   }

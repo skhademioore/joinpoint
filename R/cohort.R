@@ -87,41 +87,42 @@ jp_fit_cohort <- function(d, spec, cohort_index = 1L) {
   # observations (constant, supplied standard errors, autocorrelation or a
   # supplied matrix), s its unknown scale and v known. s is estimated from
   # the largest model so that its weighted residual sum of squares equals
-  # its residual degrees of freedom; the covariance then has a known scale,
-  # which the model fits use as it is instead of rescaling the external
-  # term with the residual variance.
+  # its residual degrees of freedom (jp_kmax leaves at least one). This
+  # covariance is common to all models in the search and the selection; the
+  # standard errors of a model use the scale estimated from its own
+  # residuals (jp_unconstrained), as with a covariance known up to scale.
   if (!is.null(spec$comparability_ratio) && spec$cr_variance > 0 &&
       identical(spec$cr_covariance, "shared")) {
     u <- as.numeric(x < jump_at)
     vl <- spec$cr_variance / spec$comparability_ratio^2
     R0 <- if (is.matrix(S)) S else diag(S, length(S))
+    R0 <- R0 / mean(diag(R0))
     ft0 <- prelim(S)
-    df0 <- n - 2L - length(ft0$tau) - NCOL(extra) * !is.null(extra)
-    if (df0 <= 0) {
-      stop("The residual variance cannot be estimated for the shared ",
-           "comparability ratio covariance: the largest model leaves no ",
-           "residual degrees of freedom. Lower `kmax`, or use ",
-           "cr_covariance = \"nci\".", call. = FALSE)
+    df0 <- n - 2L * (length(ft0$tau) + 1L) - NCOL(extra) * !is.null(extra)
+    sc <- jp_fit_fixed(x, y, R0, ft0$tau, extra)$sse / df0
+    # The best joinpoints depend on s: they are searched again under each new
+    # covariance until they stay the same. s decreases at every step, so
+    # this ends at the s with min over tau of SSE(tau; s) = df0.
+    repeat {
+      sc <- jp_shared_scale(function(s) {
+        jp_fit_fixed(x, y, jp_shared_cov(s, R0, vl, u), ft0$tau, extra)$sse
+      }, df0, sc, vl)
+      if (is.na(sc)) break
+      sse0 <- jp_fit_fixed(x, y, jp_shared_cov(sc, R0, vl, u), ft0$tau,
+                           extra)$sse
+      ft0 <- prelim(jp_shared_cov(sc, R0, vl, u))
+      if (ft0$sse >= sse0 * (1 - 1e-8)) break
     }
-    sc <- ft0$sse / df0 * mean(diag(R0))
-    degenerate <- function(sc) !is.finite(sc) || sc <= 1e-10 * vl
-    if (!degenerate(sc)) {
-      for (it in seq_len(100L)) {
-        Sa <- sc / mean(diag(R0)) * R0 + vl * tcrossprod(u)
-        r <- jp_fit_fixed(x, y, Sa, ft0$tau, extra)$sse / df0
-        sc <- sc * r
-        if (degenerate(sc) || abs(r - 1) < 1e-8) break
-      }
-    }
-    if (degenerate(sc)) {
+    if (is.na(sc)) {
       stop("The shared comparability ratio covariance is degenerate: the ",
            "residual variance of the largest model is zero or negligible ",
            "against the variance of the log comparability ratio (an exact ",
            "fit). Use cr_covariance = \"nci\" or cr_variance = 0.",
            call. = FALSE)
     }
-    S <- sc / mean(diag(R0)) * R0 + vl * tcrossprod(u)
+    S <- jp_shared_cov(sc, R0, vl, u)
     attr(S, "known_scale") <- TRUE
+    attr(S, "shared") <- list(s = sc, R = R0, v = vl, u = u)
   }
 
   if (glm) {
@@ -271,7 +272,28 @@ jp_fit_cohort <- function(d, spec, cohort_index = 1L) {
         jp_tau_crit(m, ctrl$alpha_joinpoint, ctrl$tau_interval), ctrl
       )
     }
-    m$jump_table <- jp_jump_table(m, ctrl$alpha_jump)
+    if (is.null(m$jump)) {
+      m$jump_table <- jp_cr_table(spec$comparability_ratio, spec$cr_variance,
+                                  ctrl$alpha_jump)
+    } else {
+      conf <- jp_jump_confounded(m, cand, ctrl$alpha_joinpoint)
+      m$jump_table <- jp_jump_table(
+        m, ctrl$alpha_jump,
+        if (!glm) {
+          jp_jump_profile(m, y, S, cand, cons, covars, ctrl$alpha_jump,
+                          ctrl$engine)
+        },
+        conf
+      )
+      if (conf && m$k == k_sel) {
+        msg <- paste("a joinpoint cannot be told apart from the coding change;",
+                     "the jump and the comparability ratio depend on where it",
+                     "is placed. A ratio from another source",
+                     "(`comparability_ratio`) avoids this.")
+        warning("Cohort ", spec$label, ": ", msg, call. = FALSE)
+        notes <- c(notes, msg)
+      }
+    }
     m$eq <- eq
     models[[i]] <- m
   }
@@ -407,33 +429,6 @@ jp_cohort_seed <- function(seed, g, mode) {
 # intercept, slopes, joinpoints and extra coefficients.
 jp_resid_df <- function(m) {
   m$n - 2 * (m$k + 1) - length(m$extra_names)
-}
-
-# Jump value and comparability ratio estimated by the jump model.
-jp_jump_table <- function(m, alpha) {
-  if (is.null(m$jump)) {
-    return(NULL)
-  }
-  g <- m$coef[["jump"]]
-  se <- sqrt(m$vcov_gp[2L * (m$k + 1L) + 1L, 2L * (m$k + 1L) + 1L])
-  z <- stats::qnorm(1 - alpha / 2)
-  tq <- if (m$df > 0) stats::qt(1 - alpha / 2, m$df) else NA_real_
-  cr <- exp(g)
-  se_cr <- cr * se
-  data.frame(
-    statistic = c("Jump value", if (identical(m$link, "logit")) {
-      "Odds ratio"
-    } else {
-      "Comparability ratio"
-    }),
-    estimate = c(g, cr),
-    se = c(se, se_cr),
-    lower = c(g - tq * se, cr - z * se_cr),
-    upper = c(g + tq * se, cr + z * se_cr),
-    test_statistic = c(g / se, (cr - 1) / se_cr),
-    p_value = c(2 * stats::pt(-abs(g / se), m$df),
-                2 * stats::pnorm(-abs((cr - 1) / se_cr)))
-  )
 }
 
 # Inverse link: identity, exp (log-linear and Poisson models) or the

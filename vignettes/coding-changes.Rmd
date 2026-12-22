@@ -78,25 +78,42 @@ autoplot(fit_jump)
 
 The estimated comparability ratio of about 1.03 says that heart disease
 death rates were about 3% higher under ICD-9 than they would have been
-under ICD-8, and its confidence interval excludes 1. Ignoring the change
-would have blurred the trend around 1979.
+under ICD-8, and its confidence interval excludes 1. The two rows are one
+test: the limits of the ratio are the exponentiated limits of the jump.
+Ignoring the change would have blurred the trend around 1979.
 
-A jump estimated close to a joinpoint is confounded with the change of
-slope. For tuberculosis the model places a joinpoint at 1978, the last
-year of the old coding, right next to the jump at 1978.5:
+### A joinpoint next to the coding change
 
-```{r}
+A jump cannot be told apart from a change of slope at the same place. For
+tuberculosis the model places a joinpoint at 1978, the last year of the old
+coding, right next to the jump at 1978.5:
+
+```{r, warning = TRUE}
 tbc <- subset(us_mortality, cause == "Tuberculosis" & year >= 1950)
 fit_tb <- joinpoint(tbc, year, rate, kmax = 3, jump = 1978,
                     ci_method = "parametric")
 joinpoints(fit_tb)$estimate
-jump_estimates(fit_tb)[, c("statistic", "estimate", "se")]
+jump_estimates(fit_tb)[, c("statistic", "estimate", "se", "lower", "upper",
+                           "confounded")]
 ```
 
-In the separate segment regressions used for standard errors, the jump then
-coincides with the start of a segment and cannot be separated from its
-intercept, so no standard error is available. Such a jump estimate should
-not be reported.
+With yearly data a joinpoint in 1979 instead of 1978 gives exactly the same
+fitted values, but another jump: the two estimates differ by the whole change
+of slope. The estimate shown is one of several that the data support equally
+well, which `confounded` and the warning point out. It has no standard error
+that takes the joinpoint as known. The interval compares all placements of
+the joinpoints and is therefore wide; it is the only part of this result worth
+reporting. The flag is also raised when a joinpoint is estimated some years
+away but its confidence interval reaches the coding change.
+
+This interval is available for least squares fits. Poisson and binomial fits
+give no interval of the jump when the joinpoint lies next to the coding
+change; when the flag is raised for a joinpoint some years away they do give
+one, but it does not consider the other placements and should not be relied
+on.
+
+The series alone cannot settle such a case. The remedy is a comparability
+ratio from another source, as in the next section.
 
 ## A known comparability ratio
 
@@ -112,6 +129,21 @@ published value.
 fit_cr <- joinpoint(heart, year, rate, kmax = 3, jump = 1978,
                     comparability_ratio = 1.03, ci_method = "parametric")
 apc(fit_cr)[, c("start", "end", "estimate", "lower", "upper")]
+```
+
+Bridge coding studies usually report a standard error of the ratio. Its
+square is given as `cr_variance`. The same ratio multiplies every old coding
+observation, so its error shifts them all together: it adds uncertainty to
+the comparison of the two periods, not to the trend within one of them.
+`jump_estimates()` then also tests the supplied ratio against 1:
+
+```{r}
+fit_crv <- joinpoint(heart, year, rate, kmax = 3, jump = 1978,
+                     comparability_ratio = 1.03, cr_variance = 0.01^2,
+                     ci_method = "parametric")
+apc(fit_crv)[, c("start", "end", "estimate", "lower", "upper")]
+jump_estimates(fit_crv)[, c("statistic", "estimate", "lower", "upper",
+                            "p_value")]
 ```
 
 A ratio from a double coding study of a similar population is the safer

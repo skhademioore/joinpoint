@@ -49,6 +49,35 @@
   generics or broom is loaded; neither is required.
 * The README describes installation from CRAN, R-universe and GitHub, and the
   use of rates estimated from a survey.
+* Comparability ratio models with `cr_variance > 0` and the default
+  `cr_covariance = "shared"` count the joinpoints of the largest model in the
+  degrees of freedom of the error variance, `n - 2 (kmax + 1)`, search the
+  joinpoints again under the covariance that includes the ratio, and take the
+  standard errors of each model from its own residuals. In 0.1.0 the error
+  variance was too small, most of all for short series and a large `kmax`:
+  slope intervals usually become wider, with coverage closer to the nominal
+  level, and the selected number of joinpoints can change. Results now
+  approach those of `cr_variance = 0` as the variance goes to zero.
+* The comparability ratio estimated by a jump model (the odds ratio of
+  binomial fits) has the test of the jump and the exponentiated limits of its
+  interval, instead of normal quantiles on the scale of the ratio. This
+  affects the ratio row of `jump_estimates()` for every jump model.
+* For least squares jump models with joinpoints, the interval and the p value
+  of the jump allow for the estimated joinpoints instead of taking them as
+  known. They are similar when the joinpoints are far from the coding change;
+  close to it the interval is wider, or available where it was missing. In
+  simulations with a joinpoint at the coding change, 0.1.0 often gave no
+  interval, and the intervals it gave contained the true ratio in about 60 %
+  of samples or fewer instead of 95 %.
+* `jump_estimates()` has a new column `confounded`, and `joinpoint()` warns,
+  when a joinpoint cannot be told apart from the coding change, so that the
+  estimated ratio depends on where the joinpoint is placed.
+* `cr_covariance = "nci"` uses the variance of a product of independent
+  variables (Goodman 1960), which adds `Var(r) cr_variance` to the variance of
+  each adjusted rate. Fits with standard errors and `cr_variance > 0` change
+  very slightly.
+* `jump_estimates()` tests a supplied comparability ratio against 1 and gives
+  its confidence interval; it returned `NULL` for these models before.
 
 # joinpoint 0.1.0
 

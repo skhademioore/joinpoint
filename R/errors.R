@@ -55,6 +55,26 @@ jp_cov_factors <- function(S) {
 # an estimated residual variance).
 jp_known_scale <- function(S) isTRUE(attr(S, "known_scale"))
 
+# Covariance with the uncertainty of a comparability ratio shared by the old
+# coding observations (indicator u): s R + v u u', v known.
+jp_shared_cov <- function(s, R, v, u) s * R + v * tcrossprod(u)
+
+# The scale s of that covariance at which the weighted residual sum of
+# squares `rss(s)` equals its degrees of freedom. The update multiplies s by
+# rss(s) / df; s rss(s) increases with s, so it converges monotonically.
+# NA when s is zero or negligible against v (an exact fit).
+jp_shared_scale <- function(rss, df, s, v) {
+  for (it in seq_len(100L)) {
+    if (!is.finite(s) || s <= 1e-10 * v) {
+      return(NA_real_)
+    }
+    r <- rss(s) / df
+    s <- s * r
+    if (abs(r - 1) < 1e-8) break
+  }
+  if (!is.finite(s) || s <= 1e-10 * v) NA_real_ else s
+}
+
 jp_weights <- function(S) {
   if (is.matrix(S)) jp_cov_factors(S)$W else 1 / S
 }

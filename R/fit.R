@@ -18,7 +18,7 @@ jp_fit_fixed <- function(x, y, S, tau, extra = NULL, U = jp_whiten_mat(S)) {
   X <- jp_design(x - ctr, tau - ctr, extra)
   Xw <- jp_apply_whiten(U, X)
   yw <- drop(jp_apply_whiten(U, y))
-  qx <- qr(Xw)
+  qx <- qr(Xw, tol = if (is.null(scale)) 1e-7 else 1e-11)
   b <- qr.coef(qx, yw)
   b[is.na(b)] <- 0
   fitted <- drop(X %*% b)
@@ -82,13 +82,30 @@ jp_unconstrained <- function(x, y, S, tau, jump = NULL, covars = NULL,
   }
   # Covariates enter every segment with common coefficients.
   if (!is.null(covars)) X <- cbind(X, covars[keep, , drop = FALSE])
-  U <- jp_whiten_mat(Ss)
-  Xw <- jp_apply_whiten(U, X)
-  yw <- drop(jp_apply_whiten(U, ys))
-  qx <- qr(Xw, tol = if (is.null(scale)) 1e-7 else 1e-11)
+  fit <- function(Ss) {
+    U <- jp_whiten_mat(Ss)
+    Xw <- jp_apply_whiten(U, X)
+    qx <- qr(Xw, tol = if (is.null(scale)) 1e-7 else 1e-11)
+    list(Xw = Xw, qx = qx,
+         rss = sum(qr.resid(qx, drop(jp_apply_whiten(U, ys)))^2))
+  }
+  ft <- fit(Ss)
+  d <- length(xs) - ft$qx$rank
+  # With a shared comparability ratio only the scale of the error part is
+  # unknown: it is estimated from this fit, like the residual variance below.
+  sh <- attr(S, "shared")
+  if (!is.null(sh) && d > 0) {
+    cov_s <- function(s) {
+      jp_shared_cov(s, sh$R[keep, keep, drop = FALSE], sh$v, sh$u[keep])
+    }
+    sc <- jp_shared_scale(function(s) fit(cov_s(s))$rss, d, sh$s, sh$v)
+    # An exact fit leaves only the variance of the ratio.
+    ft <- fit(cov_s(if (is.na(sc)) 1e-10 * sh$v else sc))
+  }
+  Xw <- ft$Xw
+  qx <- ft$qx
   p <- qx$rank
-  d <- length(xs) - p
-  rss <- sum(qr.resid(qx, yw)^2)
+  rss <- ft$rss
   # A covariance of known scale (see the comparability ratio) is used as it
   # is; otherwise only relative values are known and the scale is estimated.
   sigma2 <- scale %||% if (jp_known_scale(S)) 1 else if (d > 0) rss / d else NA_real_
