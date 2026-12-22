@@ -51,7 +51,7 @@ jp_parallel_fit <- function(x, DC, D2C, P, cols, method, ctrl, kmin, kmax,
   list(models = models, k = k)
 }
 
-#' Multi-group clustering of age specific trends
+#' Multi-group clustering of age specific trends and of other groups
 #'
 #' Clusters contiguous age groups whose trends are as parallel as possible
 #' and fits a joinpoint model to the age adjusted rates of each cluster:
@@ -66,9 +66,51 @@ jp_parallel_fit <- function(x, DC, D2C, P, cols, method, ctrl, kmin, kmax,
 #' for all blocks together; an explicit `kmax` is kept, with a message giving
 #' the expected time when it exceeds the budget.
 #'
+#' @section Groups without an order:
+#' Regions, states or other groups without an order can form any clusters:
+#' `order = "none"` drops the restriction to neighbors. The criterion is the
+#' same, the total residual sum of squares of the parallel models, which also
+#' finds the true clusters of groups without an order when the series are
+#' long (Kim et al. 2014, Remark 2). Kim et al. give no search for this case;
+#' the search and its penalty are those of this package:
+#'
+#' * Up to 10 groups, all partitions are compared, through the parallel
+#'   models of all sets of groups. For more groups the search is
+#'   agglomerative: starting from one cluster per group, the two clusters
+#'   whose union raises the total least are merged (as in Ward 1963), and
+#'   every partition is then improved by moving single groups to other
+#'   clusters. It need not find the best partition.
+#' * There are many more partitions of unordered groups to choose from, so
+#'   chance finds a better one more easily. The BIC of ordered groups
+#'   therefore gets the term 2 log(U / A) / N, as in the extended BIC of Chen
+#'   and Chen (2008): U and A are the numbers of partitions into `m` clusters
+#'   without and with an order, and N is the number of observations.
+#' * The number of joinpoints of a set of groups is the one selected for its
+#'   parallel model. For ordered groups it is the largest of this number and
+#'   those of the single groups, as in Kim et al., but among all sets one
+#'   chance joinpoint in a single group splits clusters too often.
+#'
+#' Sparse groups are not combined, since they have no neighbors: every group
+#' needs a count above `min_count` at every time point. The clustering MADWD
+#' applies to every pair of clusters. The tables call the groups `age_group`
+#' in both cases.
+#'
+#' @section Comparing given groupings:
+#' With `partitions`, no clusters are searched. The given groupings are
+#' compared by the BIC of ordered groups, with `m - 1` parameters for the
+#' grouping, and the final models are fitted to the best one. The groupings
+#' should be chosen before looking at the trends. A cluster may hold groups
+#' that are not neighbors.
+#'
 #' @inheritParams age_adjust
 #' @param data A data frame with one row per age group and time point (and
 #'   cohort).
+#' @param age Age group column, or the column of other groups with
+#'   `order = "none"`.
+#' @param standard Standard population, as in [age_adjust()]: weights of the
+#'   groups in the final rates of the clusters. With `order = "none"` it can
+#'   be left out, and every group is weighted by its population over all time
+#'   points, so that a shift of population between groups makes no trend.
 #' @param min_count Age groups are combined until counts exceed this value
 #'   at every time point.
 #' @param compression `"forward"` or `"backward"` count compression.
@@ -84,7 +126,7 @@ jp_parallel_fit <- function(x, DC, D2C, P, cols, method, ctrl, kmin, kmax,
 #' @param method Method for the number of joinpoints within clustering:
 #'   `"wbic"`, `"bic"`, `"bic3"` or `"permutation"`.
 #' @param max_clusters Maximum number of clusters (default: number of
-#'   compressed age groups).
+#'   compressed age groups; at most 10 with `order = "none"`).
 #' @param madwd Clustering minimum APC difference worth detecting, in
 #'   percentage points (`NULL` to disable).
 #' @param kmin,kmax Minimum and maximum number of joinpoints.
@@ -92,6 +134,11 @@ jp_parallel_fit <- function(x, DC, D2C, P, cols, method, ctrl, kmin, kmax,
 #'   cluster age adjusted rates (see [joinpoint()]).
 #' @param control Settings from [jp_control()], used for the clustering
 #'   fits and the final fits.
+#' @param order `"adjacent"` (default) clusters neighboring age groups;
+#'   `"none"` clusters groups without an order, such as regions.
+#' @param partitions Groupings to compare instead of a search: a (named) list
+#'   of groupings, each a list of character vectors that together hold every
+#'   group once.
 #' @param ... Further arguments to [joinpoint()] for the final cluster fits
 #'   (for example `ci_method`).
 #' @return An object of class `jp_cluster` with the compressed age groups,
@@ -100,6 +147,17 @@ jp_parallel_fit <- function(x, DC, D2C, P, cols, method, ctrl, kmin, kmax,
 #'   adjusted rates, and `settings`, the settings of the clustering
 #'   (standardization, minimum count, maximum clusters, joinpoint limits and
 #'   selection methods).
+#' @references Kim HJ, Luo J, Kim J, Chen HS, Feuer EJ (2014). Clustering of
+#'   trend data using joinpoint regression models. Statistics in Medicine
+#'   33:4087-4103. \doi{10.1002/sim.6221}
+#'
+#'   Chen J, Chen Z (2008). Extended Bayesian information criteria for model
+#'   selection with large model spaces. Biometrika 95:759-771.
+#'   \doi{10.1093/biomet/asn034}
+#'
+#'   Ward JH (1963). Hierarchical grouping to optimize an objective function.
+#'   Journal of the American Statistical Association 58:236-244.
+#'   \doi{10.1080/01621459.1963.10500845}
 #' @examples
 #' set.seed(1)
 #' ages <- c("40-49", "50-59", "60-69", "70-79")
@@ -110,6 +168,13 @@ jp_parallel_fit <- function(x, DC, D2C, P, cols, method, ctrl, kmin, kmax,
 #' cl <- jp_cluster(d, year, count, pop, age, standard = setNames(rep(1, 4), ages),
 #'                  kmax = 1, ci_method = "parametric")
 #' cl$clusters
+#'
+#' # Two groupings chosen in advance
+#' jp_cluster(d, year, count, pop, age, standard = setNames(rep(1, 4), ages),
+#'            kmax = 1, ci_method = "parametric",
+#'            partitions = list(
+#'              "at 60" = list(ages[1:2], ages[3:4]),
+#'              "at 70" = list(ages[1:3], ages[4])))$selection
 #' @export
 jp_cluster <- function(data, x, count, population, age, standard, by = NULL,
                        delay = NULL, min_count = 0,
@@ -118,7 +183,10 @@ jp_cluster <- function(data, x, count, population, age, standard, by = NULL,
                        max_clusters = NULL, madwd = NULL, kmin = 0,
                        kmax = NULL, final_method = "wbic",
                        rate_per = 100000, control = jp_control(),
-                       standardize = c("original", "compressed"), ...) {
+                       standardize = c("original", "compressed"),
+                       order = c("adjacent", "none"), partitions = NULL,
+                       ...) {
+  order <- match.arg(order)
   compression <- match.arg(compression)
   method <- match.arg(method)
   standardize <- match.arg(standardize)
@@ -141,14 +209,25 @@ jp_cluster <- function(data, x, count, population, age, standard, by = NULL,
                           is.na(madwd) || madwd < 0)) {
     stop("`madwd` must be NULL or a nonnegative number.", call. = FALSE)
   }
+  if (!is.null(partitions) && !(is.null(max_clusters) && is.null(madwd))) {
+    stop("`max_clusters` and `madwd` belong to the search for clusters and ",
+         "cannot be used with `partitions`.", call. = FALSE)
+  }
   xn <- jp_col(substitute(x), data, "x")
   cn <- jp_col(substitute(count), data, "count")
   pn <- jp_col(substitute(population), data, "population")
   an <- jp_col(substitute(age), data, "age")
   dn <- jp_col(substitute(delay), data, "delay")
-  std_expr <- substitute(standard)
-  standard <- jp_named_standard(std_expr, standard, data, an)
-  data$.std <- jp_std_rows(std_expr, standard, data, an)
+  if (missing(standard) && order == "none") {
+    # Fixed weights: the share of each group in the population of all times,
+    # so that shifts of population between groups make no trend.
+    data$.std <- stats::ave(as.numeric(data[[pn]]), as.character(data[[an]]),
+                            FUN = sum)
+  } else {
+    std_expr <- substitute(standard)
+    standard <- jp_named_standard(std_expr, standard, data, an)
+    data$.std <- jp_std_rows(std_expr, standard, data, an)
+  }
   data$.delay <- if (is.null(dn)) 1 else data[[dn]]
   jp_check_age_data(data, xn, an, by, data[[cn]], data[[pn]], data$.std,
                     data$.delay, rate_per)
@@ -159,6 +238,8 @@ jp_cluster <- function(data, x, count, population, age, standard, by = NULL,
     levels(droplevels(a))
   } else if (is.numeric(a)) {
     as.character(sort(unique(a)))
+  } else if (order == "none") {
+    sort(unique(as.character(a)), method = "radix")
   } else {
     u <- unique(as.character(a))
     lead <- suppressWarnings(as.numeric(sub("^\\D*(\\d+(\\.\\d+)?).*$", "\\1", u)))
@@ -190,7 +271,7 @@ jp_cluster <- function(data, x, count, population, age, standard, by = NULL,
     }
     jp_cluster_one(x, C, P, D, Sd[1L, ], ages, min_count, compression, method,
                    max_clusters, madwd, kmin, kmax, control, rate_per,
-                   standardize)
+                   standardize, order, partitions)
   })
   keys <- if (is.null(by)) NULL else {
     do.call(rbind, lapply(cohorts, function(i) data[i[1L], by, drop = FALSE]))
@@ -223,14 +304,27 @@ jp_cluster <- function(data, x, count, population, age, standard, by = NULL,
     settings = list(standardize = standardize, min_count = min_count,
                     max_clusters = max_clusters, kmin = kmin, kmax = kmax,
                     method = method, final_method = final_method,
-                    rate_per = rate_per)
+                    rate_per = rate_per, order = order,
+                    partitions = partitions)
   ), class = "jp_cluster")
 }
 
 jp_cluster_one <- function(x, C, P, D, std, ages, min_count, compression,
                            method, max_clusters, madwd, kmin, kmax, ctrl,
-                           rate_per, standardize = "original") {
-  blocks <- jp_compress(C, min_count, compression)
+                           rate_per, standardize = "original",
+                           order = "adjacent", partitions = NULL) {
+  blocks <- if (order == "none") {
+    # Without an order there is no neighbor to combine a sparse group with.
+    small <- colSums(C <= min_count) > 0
+    if (any(small)) {
+      stop("Every group needs a count above `min_count` (", min_count,
+           ") at every time point; combine or leave out: ",
+           paste(ages[small], collapse = ", "), ".", call. = FALSE)
+    }
+    as.list(seq_along(ages))
+  } else {
+    jp_compress(C, min_count, compression)
+  }
   if (length(blocks) == 1L && any(rowSums(C) <= min_count)) {
     stop("Counts are too small even after combining all age groups.",
          call. = FALSE)
@@ -253,57 +347,48 @@ jp_cluster_one <- function(x, C, P, D, std, ages, min_count, compression,
   nt <- length(x)
   cand <- jp_candidates(x, ctrl$n_grid)
   cons <- jp_constraints(x, cand, ctrl$min_obs_end, ctrl$min_obs_between)
-  kmax <- jp_cluster_kmax(kmax, kmin, nt, G, cons, method, ctrl)
-
-  fits <- list()
-  key <- function(i, j) paste(i, j)
-  for (i in seq_len(G)) {
-    for (j in i:G) {
-      fits[[key(i, j)]] <- jp_parallel_fit(x, DCc, D2Cc, Pc, i:j, method,
-                                           ctrl, kmin, kmax, cand, cons)
-    }
+  user <- if (!is.null(partitions)) {
+    jp_user_partitions(partitions, ages, blocks)
   }
-  best <- function(i, j) {
-    k <- max(vapply(c(key(i, j), vapply(i:j, function(l) key(l, l), "")),
-                    function(kk) fits[[kk]]$k, numeric(1)))
-    ms <- fits[[key(i, j)]]$models
+  M <- min(G, if (!is.null(max_clusters)) max_clusters else
+    if (order == "none") 10 else G)
+  kmax <- jp_cluster_kmax(kmax, kmin, nt, G, cons, method, ctrl,
+                          jp_cluster_sets(G, M, order, user))
+
+  # The parallel model of a set of groups, fitted once.
+  fits <- new.env(parent = emptyenv())
+  fit_set <- function(set) {
+    id <- paste(set, collapse = " ")
+    if (is.null(fits[[id]])) {
+      fits[[id]] <- jp_parallel_fit(x, DCc, D2Cc, Pc, set, method, ctrl, kmin,
+                                    kmax, cand, cons)
+    }
+    fits[[id]]
+  }
+  # The number of joinpoints of ordered groups is the largest of the set and
+  # its single groups (Kim et al. 2014). In the search over all sets, one
+  # chance joinpoint of a single group would favor every set that holds it,
+  # so the number selected for the set itself is used.
+  best <- function(set) {
+    k <- fit_set(set)$k
+    if (order != "none") {
+      k <- max(k, vapply(set, function(l) fit_set(l)$k, numeric(1)))
+    }
+    ms <- fit_set(set)$models
     k <- min(k, max(as.numeric(names(ms))))
     ms[[as.character(k)]]
   }
-  rss <- matrix(Inf, G, G)
-  kb <- matrix(NA_real_, G, G)
-  for (i in seq_len(G)) {
-    for (j in i:G) {
-      m <- best(i, j)
-      rss[i, j] <- m$sse
-      kb[i, j] <- m$k
-    }
-  }
-  M <- min(G, if (is.null(max_clusters)) G else max_clusters)
-  # Best partition into m contiguous clusters by dynamic programming.
-  Q <- matrix(Inf, M, G)
-  arg <- matrix(NA_integer_, M, G)
-  Q[1L, ] <- rss[1L, ]
-  for (m in seq_len(M)[-1L]) {
-    for (j in m:G) {
-      v <- Q[m - 1L, (m - 1L):(j - 1L)] + rss[m:j, j]
-      Q[m, j] <- min(v)
-      arg[m, j] <- (m - 1L) + which.min(v) - 1L
-    }
-  }
-  partition <- function(m) {
-    cuts <- integer(0)
-    j <- G
-    for (mm in m:2) {
-      i <- arg[mm, j]
-      cuts <- c(i, cuts)
-      j <- i
-    }
-    starts <- c(1L, cuts + 1L)
-    ends <- c(cuts, G)
-    Map(function(s, e) s:e, starts, ends)
+  parts <- if (!is.null(user)) {
+    user
+  } else if (order == "none") {
+    jp_unordered_partitions(G, M, function(set) best(set)$sse)
+  } else {
+    jp_adjacent_partitions(G, M, function(set) best(set)$sse)
   }
   blk_lab <- function(b) {
+    if (order == "none" || any(diff(b) != 1)) {
+      return(paste(ages[unlist(blocks[b])], collapse = ", "))
+    }
     a <- c(blocks[[min(b)]][1L], max(blocks[[max(b)]]))
     if (a[1L] == a[2L]) ages[a[1L]] else paste(ages[a[1L]], ages[a[2L]], sep = " to ")
   }
@@ -315,29 +400,51 @@ jp_cluster_one <- function(x, C, P, D, std, ages, min_count, compression,
   yw <- yw[is.finite(yw)]
   qtiny <- max(100 * N * (.Machine$double.eps * max(abs(yw), 0))^2,
                .Machine$double.xmin)
-  sel <- do.call(rbind, lapply(seq_len(M), function(m) {
-    pt <- if (m == 1L) list(seq_len(G)) else partition(m)
-    S <- sum(vapply(pt, function(b) kb[min(b), max(b)], numeric(1)))
+  # The m - 1 cut points between adjacent clusters count as parameters. A
+  # search over unordered groups chooses among many more partitions, and is
+  # charged for their number relative to that of ordered groups, as in the
+  # extended BIC (Chen and Chen 2008).
+  free <- order == "none" && is.null(user)
+  extra <- if (free) {
+    2 * (jp_log_partitions(G, M) - lchoose(G - 1, seq_len(M) - 1))
+  }
+  sel <- do.call(rbind, lapply(seq_along(parts), function(i) {
+    models <- lapply(parts[[i]], best)
+    m <- length(models)
+    Q <- sum(vapply(models, `[[`, numeric(1), "sse"))
+    S <- sum(vapply(models, `[[`, numeric(1), "k"))
     p <- m - 1 + 2 * S + m + G
-    data.frame(clusters = m, Q = Q[m, G], joinpoints = S, parameters = p,
-               bic = log(max(Q[m, G], qtiny) / N) + p * log(N) / N,
-               partition = paste(vapply(pt, blk_lab, ""), collapse = " | "))
+    data.frame(clusters = m, Q = Q, joinpoints = S, parameters = p,
+               bic = log(max(Q, qtiny) / N) + p * log(N) / N +
+                 if (free) extra[m] / N else 0,
+               partition = paste(vapply(parts[[i]], blk_lab, ""),
+                                 collapse = " | "))
   }))
-  m_best <- sel$clusters[which.min(sel$bic)]
-  sel$selected <- sel$clusters == m_best
+  if (!is.null(user)) sel <- cbind(grouping = names(user), sel)
+  i_best <- which.min(sel$bic)
+  sel$selected <- seq_along(parts) == i_best
+  if (free && is.null(max_clusters) && i_best == M && M < G) {
+    message("The BIC selects the most clusters searched (", M,
+            "); set max_clusters to search more.")
+  }
 
   mad <- NULL
   if (!is.null(madwd) && madwd > 0) {
     rows <- list()
-    m <- m_best
+    m <- i_best
     repeat {
-      pt <- if (m == 1L) list(seq_len(G)) else partition(m)
+      pt <- parts[[m]]
       dist <- if (m > 1L) {
-        vapply(seq_len(m - 1L), function(c) {
-          jp_apc_distance(best(min(pt[[c]]), max(pt[[c]])),
-                          best(min(pt[[c + 1L]]), max(pt[[c + 1L]])),
+        # Neighbors in order; without an order every pair of clusters.
+        pairs <- if (order == "none") {
+          utils::combn(m, 2L)
+        } else {
+          rbind(seq_len(m - 1L), seq_len(m)[-1L])
+        }
+        apply(pairs, 2L, function(c) {
+          jp_apc_distance(best(pt[[c[1L]]]), best(pt[[c[2L]]]),
                           min(x), max(x))
-        }, numeric(1))
+        })
       } else {
         numeric(0)
       }
@@ -350,11 +457,20 @@ jp_cluster_one <- function(x, C, P, D, std, ages, min_count, compression,
       m <- m - 1L
     }
     mad <- do.call(rbind, rows)
-    m_best <- m
+    i_best <- m
   }
 
-  final <- if (m_best == 1L) list(seq_len(G)) else partition(m_best)
-  cl_lab <- vapply(final, blk_lab, "")
+  final <- parts[[i_best]]
+  # Long lists of groups are shortened to their first three, which are
+  # different for every cluster.
+  cl_lab <- vapply(final, function(b) {
+    a <- ages[unlist(blocks[b])]
+    if ((order == "none" || any(diff(b) != 1)) && length(a) > 5L) {
+      paste0(paste(a[1:3], collapse = ", "), " and ", length(a) - 3L, " more")
+    } else {
+      blk_lab(b)
+    }
+  }, "")
   # The age adjusted rate of each cluster: direct standardization of its
   # original age groups (their own counts, populations, delay factors and
   # standard weights, as age_adjust() computes it) or of its compressed
@@ -396,14 +512,14 @@ jp_cluster_one <- function(x, C, P, D, std, ages, min_count, compression,
 
 # Number of joinpoints searched for every contiguous block of the first
 # stage, under one time budget for all G (G + 1) / 2 blocks together.
-jp_cluster_kmax <- function(kmax, kmin, nt, G, cons, method, ctrl) {
+jp_cluster_kmax <- function(kmax, kmin, nt, G, cons, method, ctrl,
+                            blocks = G * (G + 1) / 2) {
   rec <- jp_recommended_kmax(nt)
   # Counted up to the most joinpoints the candidates could hold.
   cnt <- jp_node_counts(cons, min(max(rec, kmax, kmin),
                                   length(cons$first_ok)))
   nodes <- c(1, 1 + cumsum(cnt$nodes))
   feasible <- min(sum(cumprod(cnt$models > 0)), max(0, floor((nt - 3) / 2)))
-  blocks <- G * (G + 1) / 2
   cost <- function(k) {
     blocks * nodes[k + 1L] * (2.5e-7 + (method == "permutation") * 1.5e-8 *
                                 ctrl$n_perm * max(1, k - kmin))
@@ -452,8 +568,12 @@ jp_apc_distance <- function(m1, m2, a, b) {
 
 #' @export
 print.jp_cluster <- function(x, ...) {
-  cat("Multi-group clustering of contiguous age groups\n\n")
-  cat("Compressed age groups:\n")
+  free <- identical(x$settings$order, "none")
+  user <- !is.null(x$settings$partitions)
+  cat(if (user) "Comparison of given groupings" else "Multi-group clustering",
+      if (free) "of groups without an order\n\n" else
+        if (user) "of age groups\n\n" else "of contiguous age groups\n\n")
+  cat(if (free) "Groups:\n" else "Compressed age groups:\n")
   print(x$compression, digits = 4, row.names = FALSE)
   cat("\nCluster selection (BIC):\n")
   print(x$selection, digits = 4, row.names = FALSE)
@@ -463,7 +583,8 @@ print.jp_cluster <- function(x, ...) {
   }
   cat("\nFinal clusters:\n")
   print(x$clusters, row.names = FALSE)
-  cat("\nJoinpoint fits of the cluster age adjusted rates:\n")
+  cat("\nJoinpoint fits of the cluster ",
+      if (free) "standardized" else "age adjusted", " rates:\n", sep = "")
   print(x$fit)
   invisible(x)
 }

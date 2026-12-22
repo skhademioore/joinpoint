@@ -2,7 +2,7 @@
 % Please edit documentation in R/cluster.R
 \name{jp_cluster}
 \alias{jp_cluster}
-\title{Multi-group clustering of age specific trends}
+\title{Multi-group clustering of age specific trends and of other groups}
 \usage{
 jp_cluster(
   data,
@@ -24,6 +24,8 @@ jp_cluster(
   rate_per = 1e+05,
   control = jp_control(),
   standardize = c("original", "compressed"),
+  order = c("adjacent", "none"),
+  partitions = NULL,
   ...
 )
 }
@@ -35,17 +37,13 @@ cohort).}
 
 \item{count, population}{Columns of counts and populations.}
 
-\item{age}{Column of age groups. For clustering their order matters: the
-levels of a factor, numeric order, or the leading number of each label
-(for example \code{"0-4"}, \code{"5-9"}, \code{"85+"}).}
+\item{age}{Age group column, or the column of other groups with
+\code{order = "none"}.}
 
-\item{standard}{A column of \code{data} holding the standard population of
-each row, a numeric vector named by age group, or the name of one of the
-\link{std_populations}, for example \code{"us2000"} (19 age groups) or
-\code{"us2000_18"} (18 age groups). A column of that name in \code{data} takes
-precedence. With the name of a standard, the age groups are matched by
-their limits, so \code{"5-9"}, \code{"05-09"} and \code{"5 to 9 years"} are the same
-group.}
+\item{standard}{Standard population, as in \code{\link[=age_adjust]{age_adjust()}}: weights of the
+groups in the final rates of the clusters. With \code{order = "none"} it can
+be left out, and every group is weighted by its population over all time
+points, so that a shift of population between groups makes no trend.}
 
 \item{by}{Optional character vector of by-variables.}
 
@@ -60,7 +58,7 @@ at every time point.}
 \code{"wbic"}, \code{"bic"}, \code{"bic3"} or \code{"permutation"}.}
 
 \item{max_clusters}{Maximum number of clusters (default: number of
-compressed age groups).}
+compressed age groups; at most 10 with \code{order = "none"}).}
 
 \item{madwd}{Clustering minimum APC difference worth detecting, in
 percentage points (\code{NULL} to disable).}
@@ -84,6 +82,13 @@ populations of the merged age groups, so when their population shares
 change over time the compressed rates can show a trend that no original
 age-specific rate has. Compression always serves the choice of the
 clusters.}
+
+\item{order}{\code{"adjacent"} (default) clusters neighboring age groups;
+\code{"none"} clusters groups without an order, such as regions.}
+
+\item{partitions}{Groupings to compare instead of a search: a (named) list
+of groupings, each a list of character vectors that together hold every
+group once.}
 
 \item{...}{Further arguments to \code{\link[=joinpoint]{joinpoint()}} for the final cluster fits
 (for example \code{ci_method}).}
@@ -111,6 +116,47 @@ a message, when that search would exceed the time budget of \code{\link[=jp_cont
 for all blocks together; an explicit \code{kmax} is kept, with a message giving
 the expected time when it exceeds the budget.
 }
+\section{Groups without an order}{
+
+Regions, states or other groups without an order can form any clusters:
+\code{order = "none"} drops the restriction to neighbors. The criterion is the
+same, the total residual sum of squares of the parallel models, which also
+finds the true clusters of groups without an order when the series are
+long (Kim et al. 2014, Remark 2). Kim et al. give no search for this case;
+the search and its penalty are those of this package:
+\itemize{
+\item Up to 10 groups, all partitions are compared, through the parallel
+models of all sets of groups. For more groups the search is
+agglomerative: starting from one cluster per group, the two clusters
+whose union raises the total least are merged (as in Ward 1963), and
+every partition is then improved by moving single groups to other
+clusters. It need not find the best partition.
+\item There are many more partitions of unordered groups to choose from, so
+chance finds a better one more easily. The BIC of ordered groups
+therefore gets the term 2 log(U / A) / N, as in the extended BIC of Chen
+and Chen (2008): U and A are the numbers of partitions into \code{m} clusters
+without and with an order, and N is the number of observations.
+\item The number of joinpoints of a set of groups is the one selected for its
+parallel model. For ordered groups it is the largest of this number and
+those of the single groups, as in Kim et al., but among all sets one
+chance joinpoint in a single group splits clusters too often.
+}
+
+Sparse groups are not combined, since they have no neighbors: every group
+needs a count above \code{min_count} at every time point. The clustering MADWD
+applies to every pair of clusters. The tables call the groups \code{age_group}
+in both cases.
+}
+
+\section{Comparing given groupings}{
+
+With \code{partitions}, no clusters are searched. The given groupings are
+compared by the BIC of ordered groups, with \code{m - 1} parameters for the
+grouping, and the final models are fitted to the best one. The groupings
+should be chosen before looking at the trends. A cluster may hold groups
+that are not neighbors.
+}
+
 \examples{
 set.seed(1)
 ages <- c("40-49", "50-59", "60-69", "70-79")
@@ -121,4 +167,24 @@ d$count <- rpois(nrow(d), 200 * exp(slope * (d$year - 2000)))
 cl <- jp_cluster(d, year, count, pop, age, standard = setNames(rep(1, 4), ages),
                  kmax = 1, ci_method = "parametric")
 cl$clusters
+
+# Two groupings chosen in advance
+jp_cluster(d, year, count, pop, age, standard = setNames(rep(1, 4), ages),
+           kmax = 1, ci_method = "parametric",
+           partitions = list(
+             "at 60" = list(ages[1:2], ages[3:4]),
+             "at 70" = list(ages[1:3], ages[4])))$selection
+}
+\references{
+Kim HJ, Luo J, Kim J, Chen HS, Feuer EJ (2014). Clustering of
+trend data using joinpoint regression models. Statistics in Medicine
+33:4087-4103. \doi{10.1002/sim.6221}
+
+Chen J, Chen Z (2008). Extended Bayesian information criteria for model
+selection with large model spaces. Biometrika 95:759-771.
+\doi{10.1093/biomet/asn034}
+
+Ward JH (1963). Hierarchical grouping to optimize an objective function.
+Journal of the American Statistical Association 58:236-244.
+\doi{10.1080/01621459.1963.10500845}
 }

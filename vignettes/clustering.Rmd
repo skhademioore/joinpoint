@@ -94,3 +94,58 @@ When the differences between neighboring clusters are too small to be of
 interest, the clustering MADWD (`madwd`, in percentage points) reduces the
 number of clusters until every pair of adjacent clusters differs by at
 least that much on average.
+
+## Comparing groupings chosen in advance
+
+Sometimes the question is not which of all groupings fits best, but which of
+a few that matter in practice, such as screening ages. `partitions` compares
+them by the same BIC, without a search:
+
+```{r}
+screening <- list(
+  "at 40" = list(ages[1:4], ages[5:8]),
+  "at 50" = list(ages[1:5], ages[6:8]),
+  "at 40 and 70" = list(ages[1:4], ages[5:7], ages[8]),
+  "all ages" = list(ages)
+)
+given <- jp_cluster(sim, year, count, population, age, std, kmax = 2,
+                    ci_method = "parametric", partitions = screening)
+given$selection[, c("grouping", "clusters", "bic", "selected")]
+```
+
+## Groups without an order
+
+Regions have no neighbors in the sense of ages, and any of them can belong
+together. `order = "none"` clusters such groups. Here twelve regions follow
+two trends, and nothing in their names tells which:
+
+```{r}
+regions <- paste("Region", LETTERS[1:12])
+falling <- c("Region B", "Region E", "Region F", "Region I", "Region L")
+reg <- expand.grid(year = 2000:2023, region = regions,
+                   stringsAsFactors = FALSE)
+reg$population <- 5e5
+trend <- ifelse(reg$region %in% falling, -0.02, 0.01)
+reg$cases <- rpois(nrow(reg), 300 * exp(trend * (reg$year - 2000)))
+cr <- jp_cluster(reg, year, cases, population, region, order = "none",
+                 kmax = 1, ci_method = "parametric")
+head(cr$selection[, c("clusters", "Q", "bic", "selected")], 4)
+split(cr$clusters$age_group, cr$clusters$cluster)
+```
+
+The clusters minimize the same residual sum of squares as those of age
+groups. Up to ten groups, all partitions are compared; for more, clusters are
+merged step by step and then improved by moving single groups. Twelve regions
+can be split into two clusters in 2047 ways, against 11 for ordered age
+groups, so some split will look good by chance. The BIC therefore charges
+for the number of partitions, which keeps one common trend from being split.
+Without a `standard`, the regions of a cluster are weighted by their
+population over all years.
+
+## References
+
+Chen J, Chen Z (2008). Extended Bayesian information criteria for model
+selection with large model spaces. *Biometrika* 95:759-771.
+
+Kim HJ, Luo J, Kim J, Chen HS, Feuer EJ (2014). Clustering of trend data
+using joinpoint regression models. *Statistics in Medicine* 33:4087-4103.
