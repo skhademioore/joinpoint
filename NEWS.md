@@ -1,5 +1,8 @@
 # joinpoint (development version)
 
+* The README describes installation from CRAN, R-universe and GitHub, and the
+  use of rates estimated from a survey.
+
 # joinpoint 0.1.0
 
 ## Models
