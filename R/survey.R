@@ -134,18 +134,16 @@ jp_survey <- function(object, x, y = NULL, design = NULL,
     V <- unname(V[(j - 1L) * n + seq_len(n), (j - 1L) * n + seq_len(n),
                   drop = FALSE])
   }
-  time <- tab[[xn]]
-  if (!is.numeric(time)) {
-    time <- suppressWarnings(as.numeric(as.character(time)))
-    if (anyNA(time)) {
-      stop("The time variable `", xn, "` must have numeric values.",
-           call. = FALSE)
-    }
-  }
+  time <- jp_numeric_time(tab[[xn]], xn)
   if (is.null(V)) jp_survey_units(design, xn)
   by <- setdiff(keys, xn)
   df <- if (!is.null(design)) survey::degf(design)
   out <- jp_estimates(tab[by], xn, time, tab[[yn]], se, V, df)
+  jp_finish_estimates(out, df, smooth, scale)
+}
+
+# Smooths the covariance or warns about it, and changes the scale.
+jp_finish_estimates <- function(out, df, smooth, scale) {
   if (isTRUE(smooth)) {
     if (is.null(df)) {
       stop("`smooth = TRUE` needs `design`, for the degrees of freedom of ",
@@ -161,6 +159,18 @@ jp_survey <- function(object, x, y = NULL, design = NULL,
     }
   }
   if (scale == "logit") jp_estimates_logit(out) else out
+}
+
+jp_numeric_time <- function(time, xn) {
+  if (!is.numeric(time)) {
+    given <- is.na(time)
+    time <- suppressWarnings(as.numeric(as.character(time)))
+    if (any(is.na(time) & !given)) {
+      stop("The time variable `", xn, "` must have numeric values.",
+           call. = FALSE)
+    }
+  }
+  time
 }
 
 # Tells the user about a covariance that is, or may be, missing.

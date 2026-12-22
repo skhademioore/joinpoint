@@ -77,6 +77,27 @@ variable defines a series with its own model. When a table has several
 estimates, such as the levels of a factor, choose one with `y`. Ratios from
 `survey::svyratio()` work the same way.
 
+### In one call from the records
+
+`jp_survey_records()` does both steps at once. It needs the design of the
+survey and one statement that the records cannot make: whether the areas
+with equal numbers in different years are the same areas (`repeated = TRUE`)
+or a new sample (`repeated = FALSE`).
+
+```{r}
+direct <- jp_survey_records(d, year, unemployed, weights = ~weight,
+                            cluster = ~area, strata = ~stratum,
+                            repeated = TRUE, smooth = TRUE)
+all.equal(direct$estimate, rates$estimate)
+all.equal(attr(direct, "vcov"), attr(rates, "vcov"))
+```
+
+It also takes a design object, with replicate weights if the survey has
+them, and gives ratios, totals and age standardized values (`age` and
+`standard`). Subgroups belong in `by`. Do not remove records first:
+the variance needs to know about all areas of the design, also those without
+a member of the subgroup.
+
 ## Are the years correlated?
 
 When the same areas, schools or households are visited in several years,

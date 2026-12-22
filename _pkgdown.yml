@@ -44,6 +44,7 @@ reference:
     years, and estimates pooled over multiple imputations, as data for a
     joinpoint model.
   contents:
+  - jp_survey_records
   - jp_survey
   - jp_pool
 

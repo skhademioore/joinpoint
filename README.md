@@ -124,9 +124,11 @@ jp_report(fit, "report.qmd")               # Quarto report (also .Rmd, .html, .d
 
 Rates already estimated from a complex survey can be analyzed with their
 standard errors (`se = `) or covariance matrix (`vcov = `).
+`jp_survey_records()` calculates them from the records, with weights, strata
+and clusters or replicate weights.
 
 Not covered: Bayesian joinpoint models, joinpoint models for survival data,
-and the analysis of raw survey microdata (weights, strata and clusters).
+and joinpoint models fitted to the individual records of a survey.
 
 The grid search is written in C++ and evaluates each candidate model from
 cross products only, so permutation tests and empirical quantile
