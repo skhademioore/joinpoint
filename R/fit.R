@@ -149,7 +149,9 @@ jp_unconstrained <- function(x, y, S, tau, jump = NULL, covars = NULL,
   V[is.na(V)] <- 0
   Vo <- A %*% V %*% t(A)
   Vo[miss, ] <- Vo[, miss] <- NA_real_
-  list(vcov = Vo, vcov_c = Vc, ctr = ctr, df = d, slope_index = 2L * seq_len(nseg),
+  list(vcov = Vo, vcov_c = Vc, ctr = ctr,
+       df = if (d > 0) jp_variance_df(S) %||% d else d,
+       slope_index = 2L * seq_len(nseg),
        intercept_index = 2L * seq_len(nseg) - 1L)
 }
 
@@ -179,7 +181,8 @@ jp_build_model <- function(x, y, S, tau, log, jump = NULL, covars = NULL) {
     fitted = ft$fitted, resid = ft$resid,
     wresid = ft$wresid, n = n, x = x, bounds = bounds, jump = jump,
     extra_names = colnames(extra), log = log,
-    link = if (log) "log" else "identity"
+    link = if (log) "log" else "identity",
+    variance_df = jp_variance_df(S)
   )
 }
 

@@ -519,7 +519,8 @@ print.joinpoint <- function(x, digits = 3, ...) {
   nm <- jp_stat_names(s$interval, s$log, s$family)
   cat("Joinpoint regression (", switch(s$family,
     gaussian = paste0(if (s$log) "log-linear" else "linear", " model, ",
-                      s$variance, " variance"),
+                      s$variance, " variance",
+                      if (isTRUE(s$known_variance)) " (known)"),
     poisson = "Poisson regression, log link",
     binomial = "binomial regression, logit link"), ")\n", sep = "")
   cat("Model selection: ", toupper(s$method), "; confidence intervals: ",

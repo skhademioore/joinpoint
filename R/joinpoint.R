@@ -157,7 +157,8 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
 #' percent change (AAPC) and joinpoint locations are estimated with
 #' confidence intervals.
 #'
-#' @param data A data frame.
+#' @param data A data frame, or yearly estimates from [jp_survey()], which
+#'   bring `x`, `y`, `by`, `se` and `vcov` with them.
 #' @param x Independent variable (column name, bare or quoted), usually the
 #'   calendar year. Values must be unique within each cohort.
 #' @param y Dependent variable (a rate, proportion, count or other value).
@@ -194,7 +195,8 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
 #'   process observed at the included positions (when every gap between them
 #'   is even the sign is not identified, and the nonnegative value is used).
 #' @param vcov Optional variance-covariance matrix of the responses, with one
-#'   row and column per row of `data` (single cohort only). Like `se`, it
+#'   row and column per row of `data`. Every cohort uses its own rows and
+#'   columns; the covariance between cohorts is not used. Like `se`, it
 #'   gives the relative covariance of the errors; the residual variance
 #'   scale is estimated from the data. It cannot be combined with
 #'   `autocorrelation`.
@@ -283,6 +285,21 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
 #'   variance of a product of independent variables (Goodman 1960),
 #'   independently for each observation, and `cr_variance` is not used with
 #'   constant variance.
+#' @param known_variance For estimates whose standard errors (`se`) or
+#'   covariance (`vcov`) contain all of their variation around the trend,
+#'   such as survey estimates: take them as they are (`TRUE`) instead of
+#'   as relative values multiplied by an estimated residual variance
+#'   (`FALSE`, default). The weighted residual sum of squares then takes the
+#'   place of `n log(SSE / n)` in the criteria, and parametric intervals use
+#'   normal quantiles, or t quantiles with `variance_df`. This finds the
+#'   number of joinpoints more often and gives shorter intervals in short
+#'   series, but it is wrong when the true values also move around the trend
+#'   from year to year: the intervals are then too short and joinpoints are
+#'   found where there are none. A warning is given when the largest model
+#'   leaves more variation than the standard errors allow. Needs
+#'   parametric intervals and the methods `"wbic"`, `"bic"` or `"bic3"`.
+#' @param variance_df Degrees of freedom of the known variances, for a survey
+#'   the sampling units less the strata (`survey::degf()`).
 #' @param interval Interval label of `x` used in output, e.g. `"Annual"` or
 #'   `"Monthly"`.
 #' @param control Settings from [jp_control()].
@@ -334,15 +351,41 @@ joinpoint <- function(data, x, y = NULL, by = NULL, se = NULL, count = NULL,
                       exclude = NULL, shift = 0, jump = NULL,
                       comparability_ratio = NULL, cr_variance = 0,
                       cr_covariance = c("shared", "nci"),
+                      known_variance = FALSE, variance_df = Inf,
                       interval = "Annual", control = jp_control()) {
   cl <- match.call()
   if (!is.data.frame(data)) stop("`data` must be a data frame.", call. = FALSE)
-  xn <- jp_col(substitute(x), data, "x")
+  est <- if (inherits(data, "jp_estimates")) attr(data, "jp")
+  xn <- if (missing(x) && !is.null(est)) est$x else {
+    jp_col(substitute(x), data, "x")
+  }
   yn <- jp_col(substitute(y), data, "y")
   sen <- jp_col(substitute(se), data, "se")
   cn <- jp_col(substitute(count), data, "count")
   pn <- jp_col(substitute(population), data, "population")
   byn <- if (is.null(by)) NULL else jp_col(by, data, "by")
+  # Estimates that carry their covariance (see jp_survey()) bring everything
+  # that is not given here.
+  if (!is.null(est) && is.null(cn) &&
+      (is.null(yn) || identical(yn, "estimate"))) {
+    jp_check_estimates(data)
+    yn <- "estimate"
+    if (is.null(sen) && is.null(variance)) sen <- "se"
+    if (is.null(vcov) && identical(sen, "se") &&
+        (is.null(variance) || identical(variance, "se"))) {
+      vcov <- attr(data, "vcov")
+    }
+    if (is.null(by) && length(est$by)) byn <- est$by
+    if (missing(type)) type <- est$type
+    if (missing(log)) log <- est$log
+    if (isTRUE(log) && !est$log) {
+      stop("Log odds are fitted with `log = FALSE`.", call. = FALSE)
+    }
+    if (missing(variance_df) && isTRUE(known_variance)) {
+      variance_df <- est$df %||% Inf
+    }
+    data <- jp_plain_estimates(data)
+  }
   # Cohort keys become columns of every result table, beside the results.
   clash <- intersect(byn, jp_reserved_names)
   if (length(clash)) {
@@ -355,7 +398,11 @@ joinpoint <- function(data, x, y = NULL, by = NULL, se = NULL, count = NULL,
   cr_covariance <- match.arg(cr_covariance)
   glm <- family != "gaussian"
   ci_method <- match.arg(ci_method %||%
-                           if (glm || continuous) "parametric" else "empirical",
+                           if (glm || continuous || isTRUE(known_variance)) {
+                             "parametric"
+                           } else {
+                             "empirical"
+                           },
                          c("empirical", "parametric"))
   if (is.null(yn) && !is.null(cn) && !is.null(pn) && type == "rate") {
     type <- "crude_rate"
@@ -452,6 +499,20 @@ joinpoint <- function(data, x, y = NULL, by = NULL, se = NULL, count = NULL,
     stop("`log`, `continuous` and `overdispersion` must be TRUE or FALSE.",
          call. = FALSE)
   }
+  if (!flag(known_variance) || !(is.numeric(variance_df) &&
+                                 length(variance_df) == 1L &&
+                                 isTRUE(variance_df >= 1))) {
+    stop("`known_variance` must be TRUE or FALSE and `variance_df` a number ",
+         "of at least 1.", call. = FALSE)
+  }
+  if (known_variance &&
+      (!(variance == "se" || !is.null(vcov)) || ci_method != "parametric" ||
+       !(method %in% c("wbic", "bic", "bic3")) ||
+       !identical(autocorrelation, 0) || !is.null(comparability_ratio))) {
+    stop("Known variances need standard errors (`se`) or `vcov`, parametric ",
+         "intervals, a method among \"wbic\", \"bic\" and \"bic3\", and no ",
+         "autocorrelation or comparability ratio.", call. = FALSE)
+  }
   nonneg <- function(v) {
     is.numeric(v) && length(v) == 1L && is.finite(v) && v == round(v) && v >= 0
   }
@@ -483,10 +544,6 @@ joinpoint <- function(data, x, y = NULL, by = NULL, se = NULL, count = NULL,
   } else {
     unname(jp_split_keys(data[byn]))
   }
-  if (!is.null(vcov) && length(groups) > 1L) {
-    stop("A variance-covariance matrix can only be used with one cohort.",
-         call. = FALSE)
-  }
   keys <- if (is.null(byn)) {
     data.frame(cohort = "All")[, 0, drop = FALSE]
   } else {
@@ -503,7 +560,8 @@ joinpoint <- function(data, x, y = NULL, by = NULL, se = NULL, count = NULL,
     kmax = kmax, method = method, ci_method = ci_method, exclude = exclude,
     shift = shift, jump = jump, comparability_ratio = comparability_ratio,
     cr_covariance = cr_covariance,
-    cr_variance = cr_variance, interval = interval, control = control
+    cr_variance = cr_variance, known_variance = known_variance,
+    variance_df = variance_df, interval = interval, control = control
   )
   get <- function(nm, i) if (is.null(nm)) NULL else data[[nm]][i]
   # A cohort whose data cannot be analyzed is skipped with a warning; the call fails only when no cohort can be fitted.

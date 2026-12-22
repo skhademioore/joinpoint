@@ -541,6 +541,10 @@ jp_report_settings <- function(object, fits) {
       paste(unique(format(round(rho, 3))), collapse = ", "),
       if (identical(s$autocorrelation, "estimate")) ")", "."))
   }
+  if (isTRUE(s$known_variance)) {
+    out <- c(out, paste("The variances of the observations were taken as",
+                        "known; no residual variance was estimated."))
+  }
   if (!is.null(s$covariates)) {
     out <- c(out, paste0("The trends are adjusted for the covariates ",
                          jp_md_escape(paste(deparse(s$covariates[[2L]]),

@@ -27,6 +27,15 @@ jp_covariance <- function(v, rho = 0, vcov = NULL, r = NULL, log = TRUE,
         all(vcov == 0)) {
       stop("`vcov` must be symmetric with positive diagonal.", call. = FALSE)
     }
+    # A covariance estimated from fewer degrees of freedom than observations
+    # is singular and has no inverse to weight the observations with.
+    ev <- eigen(stats::cov2cor(unname(vcov)), TRUE, only.values = TRUE)$values
+    if (ev[n] <= 1e-10 * ev[1L]) {
+      stop("`vcov` is not positive definite. A covariance between years ",
+           "needs more degrees of freedom (for a survey, sampling units ",
+           "less strata) than years; see `smooth` in jp_survey().",
+           call. = FALSE)
+    }
     return(if (log) vcov / outer(r, r) else vcov)
   }
   if (rho != 0) {
@@ -75,8 +84,16 @@ jp_shared_scale <- function(rss, df, s, v) {
   if (!is.finite(s) || s <= 1e-10 * v) NA_real_ else s
 }
 
+# Marks the covariance of estimates whose sampling variance is known
+# (`known_variance`), itself estimated with `df` degrees of freedom. NULL for
+# every other covariance.
+jp_known_variance <- function(S, df) {
+  structure(S, known_scale = TRUE, variance_df = df)
+}
+jp_variance_df <- function(S) attr(S, "variance_df")
+
 jp_weights <- function(S) {
-  if (is.matrix(S)) jp_cov_factors(S)$W else 1 / S
+  if (is.matrix(S)) jp_cov_factors(S)$W else 1 / as.vector(S)
 }
 
 jp_subset_cov <- function(S, idx) {
@@ -88,7 +105,7 @@ jp_whiten_mat <- function(S) {
   if (is.matrix(S)) {
     jp_cov_factors(S)$U
   } else {
-    1 / sqrt(S)
+    1 / sqrt(as.vector(S))
   }
 }
 

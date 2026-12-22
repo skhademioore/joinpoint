@@ -173,6 +173,9 @@ jp_tau_crit <- function(model, alpha, form = "lerman") {
   if (df <= 0 || !is.finite(q)) {
     return(NA_real_)
   }
+  if (!is.null(model$variance_df)) {
+    return(q + k * stats::qf(1 - alpha, k, model$variance_df))
+  }
   fq <- stats::qf(1 - alpha, k, df)
   if (!is.finite(model$df)) {
     return(q + model$mse * stats::qchisq(1 - alpha, k))
