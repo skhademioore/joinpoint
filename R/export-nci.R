@@ -67,7 +67,8 @@ jp_nci_tables <- function(object, model, flags, num) {
     },
     Jump.Model = per_model(function(f, m) {
       j <- m$jump_table
-      if (is.null(j)) return(NULL)
+      # A supplied comparability ratio has one row and no jump.
+      if (is.null(j) || nrow(j) != 2L) return(NULL)
       a <- j[1L, ]
       b <- j[2L, ]
       data.frame(

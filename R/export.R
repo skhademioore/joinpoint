@@ -48,6 +48,8 @@
 #'   `AAPC Index` of ranges other than `Full Range`, which has the range
 #'   name of [aapc()].
 #' * `#Param` and `DF` count the coefficient of a jump model.
+#' * The comparability ratio in `Jump.Model` has the test and the limits of
+#'   [jump_estimates()]; the published files show a separate test of the ratio.
 #' * Excluded observations are rows of `Data` with their modeled value.
 #' * Statistics that empirical quantile intervals do not have are missing.
 #' * Numbers have up to 15 significant digits unless `digits` is given; the
@@ -62,8 +64,8 @@
 #'
 #' Results without a published example of their columns are left out, with a
 #' message: the data dependent selection, the minimum difference worth
-#' detecting, comparisons, clustering and the run summary, all of which the
-#' default layout has. Likelihood fits and covariates have no counterpart.
+#' detecting, a supplied comparability ratio, comparisons, clustering and the
+#' run summary, all of which the default layout has. Likelihood fits and covariates have no counterpart.
 #'
 #' @param object A `joinpoint` or `jp_cluster` object.
 #' @param dir Output directory (created if needed).
@@ -161,6 +163,9 @@ jp_export <- function(object, dir, prefix = "joinpoint",
       if (!is.null(comparison)) "comparisons",
       if (!is.null(cluster)) "clustering",
       if (object$settings$method == "dds") "data dependent selection",
+      if (!is.null(object$settings$comparability_ratio)) {
+        "the supplied comparability ratio"
+      },
       if (isTRUE(object$settings$control$madwd > 0)) {
         "minimum difference worth detecting"
       }

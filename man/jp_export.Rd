@@ -118,6 +118,8 @@ writes the latter could not be confirmed. The same holds for the
 \verb{AAPC Index} of ranges other than \verb{Full Range}, which has the range
 name of \code{\link[=aapc]{aapc()}}.
 \item \verb{#Param} and \code{DF} count the coefficient of a jump model.
+\item The comparability ratio in \code{Jump.Model} has the test and the limits of
+\code{\link[=jump_estimates]{jump_estimates()}}; the published files show a separate test of the ratio.
 \item Excluded observations are rows of \code{Data} with their modeled value.
 \item Statistics that empirical quantile intervals do not have are missing.
 \item Numbers have up to 15 significant digits unless \code{digits} is given; the
@@ -132,8 +134,8 @@ their level, and no published file shows them for another one. Fits with
 
 Results without a published example of their columns are left out, with a
 message: the data dependent selection, the minimum difference worth
-detecting, comparisons, clustering and the run summary, all of which the
-default layout has. Likelihood fits and covariates have no counterpart.
+detecting, a supplied comparability ratio, comparisons, clustering and the
+run summary, all of which the default layout has. Likelihood fits and covariates have no counterpart.
 }
 
 \examples{

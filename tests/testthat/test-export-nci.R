@@ -134,8 +134,11 @@ test_that("permutation tests, jump models and ranges are written", {
   j <- read_nci(p[grepl("Jump", p)])
   expect_equal(j[["Jump Location"]], 1978.5)
   expect_equal(j[["Comparability Ratio (CR)"]], exp(j[["Jump Value"]]))
-  # The file of an earlier fit is removed when it does not apply.
-  jp_export(fit, dir, layout = "nci")
+  # A supplied ratio is not a jump, and the file of the earlier fit goes.
+  f <- joinpoint(s, year, rate, kmax = 1, jump = 1978,
+                 comparability_ratio = 1.1, cr_variance = 0.001,
+                 ci_method = "parametric")
+  expect_message(jp_export(f, dir, layout = "nci"), "supplied comparability")
   expect_false(any(grepl("Jump", dir(dir))))
 })
 
