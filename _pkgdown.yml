@@ -38,6 +38,13 @@ reference:
   - joinpoint
   - jp_control
 
+- title: Survey data
+  desc: >
+    Yearly estimates of a complex survey, with their covariance between
+    years, as data for a joinpoint model.
+  contents:
+  - jp_survey
+
 - title: Trend estimates
   desc: >
     Segment APCs, AAPCs and joinpoint locations with their confidence
@@ -111,6 +118,7 @@ articles:
   contents:
   - model-selection
   - uncertainty
+  - survey-data
   - comparing-groups
   - coding-changes
   - clustering

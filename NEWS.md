@@ -41,6 +41,20 @@
   0.1.0 for the same seed. A warning is given when a series is too short for
   the permutation within time points to reach `alpha`. The help page
   describes when each scheme is preferable.
+* `jp_survey()` turns the yearly estimates of `survey::svyby()` (means,
+  proportions, ratios, with one or several by-variables) into data for
+  `joinpoint()`, with their standard errors and their covariance between
+  years. It warns when sampling units are repeated over the years but the
+  covariance is missing, and when the covariance rests on too few sampling
+  units; `smooth = TRUE` stabilizes it. `scale = "logit"` gives log odds for
+  proportions near 0 or 1.
+* `joinpoint(known_variance = TRUE)` takes the standard errors or the
+  covariance of the estimates as they are, instead of estimating their
+  scale from the scatter around the trend, with the degrees of freedom
+  `variance_df`.
+* `vcov` can be used with several cohorts; each uses its own rows and columns.
+* The vignette "Trends in survey data" explains when each of these is
+  appropriate.
 
 # joinpoint 0.1.0
 

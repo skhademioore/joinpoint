@@ -124,6 +124,10 @@ jp_fit_cohort <- function(d, spec, cohort_index = 1L) {
     attr(S, "known_scale") <- TRUE
   }
 
+  if (isTRUE(spec$known_variance)) {
+    S <- jp_known_variance(S, spec$variance_df)
+  }
+
   if (glm) {
     gd <- jp_glm_data(inc, spec$family, spec$rate_per)
     models <- jp_glm_models(x, gd, spec$family, cand, cons, kmin, kmax, extra,
@@ -183,6 +187,20 @@ jp_fit_cohort <- function(d, spec, cohort_index = 1L) {
     }
     kmin <- min(ks)
     kmax <- max(ks)
+    # Known variances leave no room for other sources of variation.
+    if (isTRUE(spec$known_variance)) {
+      m <- models[[length(models)]]
+      df <- jp_resid_df(m)
+      if (df > 0 && stats::pf(m$sse / df, df, spec$variance_df,
+                              lower.tail = FALSE) < 0.05) {
+        msg <- sprintf(paste(
+          "the values vary more around the trend than their standard errors",
+          "allow (residual variance %.1f times the sampling variance);",
+          "consider known_variance = FALSE."), m$sse / df)
+        warning("Cohort ", spec$label, ": ", msg, call. = FALSE)
+        notes <- c(notes, msg)
+      }
+    }
   }
 
   # Model selection.

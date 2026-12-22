@@ -71,6 +71,11 @@ jp_criteria <- function(x, y, S, models, method, extra = NULL) {
     joinpoints = ks, sse = sse,
     bic = jp_bic(ls, n, ks), bic3 = jp_bic3(ls, n, ks)
   )
+  # With a known variance the weighted sum of squares is minus twice the log
+  # likelihood itself; with an estimated scale it enters by its logarithm.
+  if (!is.null(jp_variance_df(S))) {
+    tab[c("bic", "bic3")] <- tab[c("bic", "bic3")] - log(ls / n) + sse / n
+  }
   if (method == "wbic") {
     wt <- vapply(models, function(m) {
       if (m$k == 0) NA_real_ else max(jp_local_stats(x, y, S, m, extra = extra)$r2)

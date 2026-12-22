@@ -32,12 +32,15 @@ joinpoint(
   comparability_ratio = NULL,
   cr_variance = 0,
   cr_covariance = c("shared", "nci"),
+  known_variance = FALSE,
+  variance_df = Inf,
   interval = "Annual",
   control = jp_control()
 )
 }
 \arguments{
-\item{data}{A data frame.}
+\item{data}{A data frame, or yearly estimates from \code{\link[=jp_survey]{jp_survey()}}, which
+bring \code{x}, \code{y}, \code{by}, \code{se} and \code{vcov} with them.}
 
 \item{x}{Independent variable (column name, bare or quoted), usually the
 calendar year. Values must be unique within each cohort.}
@@ -86,7 +89,8 @@ process observed at the included positions (when every gap between them
 is even the sign is not identified, and the nonnegative value is used).}
 
 \item{vcov}{Optional variance-covariance matrix of the responses, with one
-row and column per row of \code{data} (single cohort only). Like \code{se}, it
+row and column per row of \code{data}. Every cohort uses its own rows and
+columns; the covariance between cohorts is not used. Like \code{se}, it
 gives the relative covariance of the errors; the residual variance
 scale is estimated from the data. It cannot be combined with
 \code{autocorrelation}.}
@@ -181,6 +185,23 @@ makes it degenerate and is refused. \code{"nci"}: as the
 NCI Joinpoint program, the variance of each adjusted old coding rate
 becomes \verb{CR^2 Var(r) + r^2 cr_variance}, independently for each
 observation, and \code{cr_variance} is not used with constant variance.}
+
+\item{known_variance}{For estimates whose standard errors (\code{se}) or
+covariance (\code{vcov}) contain all of their variation around the trend,
+such as survey estimates: take them as they are (\code{TRUE}) instead of
+as relative values multiplied by an estimated residual variance
+(\code{FALSE}, default). The weighted residual sum of squares then takes the
+place of \verb{n log(SSE / n)} in the criteria, and parametric intervals use
+normal quantiles, or t quantiles with \code{variance_df}. This finds the
+number of joinpoints more often and gives shorter intervals in short
+series, but it is wrong when the true values also move around the trend
+from year to year: the intervals are then too short and joinpoints are
+found where there are none. A warning is given when the largest model
+leaves more variation than the standard errors allow. Needs
+parametric intervals and the methods \code{"wbic"}, \code{"bic"} or \code{"bic3"}.}
+
+\item{variance_df}{Degrees of freedom of the known variances, for a survey
+the sampling units less the strata (\code{survey::degf()}).}
 
 \item{interval}{Interval label of \code{x} used in output, e.g. \code{"Annual"} or
 \code{"Monthly"}.}
