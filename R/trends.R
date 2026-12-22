@@ -97,7 +97,7 @@ jp_aapc_table <- function(model, ranges, alpha, ci_method, eq = NULL) {
       } else {
         jp_ends_se(model$vcov_ends, model$tau, a, e)
       }
-      if (single) {
+      if (single || !is.null(model$W)) {
         df <- model$df
         crit <- if (df > 0) stats::qt(1 - alpha / 2, df) else NA_real_
         p <- if (df > 0) 2 * stats::pt(-abs(mu / se), df) else NA_real_
@@ -137,7 +137,8 @@ jp_aapc_table <- function(model, ranges, alpha, ci_method, eq = NULL) {
 # no interval. The "literal"
 # variant Q_k (1 + k / (n - p)) F is far more conservative. For Poisson and
 # binomial fits Q is the profile deviance, and candidates within
-# phi * chi-square(1 - alpha; k) of its minimum are accepted.
+# phi * chi-square(1 - alpha; k) of its minimum are accepted, or within
+# phi * k * F(1 - alpha; k, df) when phi is estimated on df degrees of freedom.
 jp_tau_table <- function(model, alpha, ci_method, eq = NULL, cand = NULL,
                          form = "lerman") {
   k <- model$k
@@ -174,8 +175,9 @@ jp_tau_crit <- function(model, alpha, form = "lerman") {
     return(NA_real_)
   }
   fq <- stats::qf(1 - alpha, k, df)
-  if (!is.finite(model$df)) {
-    return(q + model$mse * stats::qchisq(1 - alpha, k))
+  if (!is.null(model$W)) {
+    # qf() with infinite degrees of freedom is the chi-square quantile over k.
+    return(q + model$mse * k * stats::qf(1 - alpha, k, model$df))
   }
   # An SSE below the rounding error of the responses is an exact fit: the
   # cutoff is then relative to that rounding error, so that equally exact

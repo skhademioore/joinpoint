@@ -113,8 +113,9 @@ squares fits with grid joinpoints) or \code{"parametric"} (the only method for
 Poisson and binomial fits and for continuous joinpoints). Parametric
 standard errors of segment trends come from separate regressions of the
 segments, which allows for estimated joinpoints in large samples. For
-Poisson and binomial fits these are Wald intervals with normal quantiles:
-their covariance is the inverse information of all parameters, joinpoints
+Poisson and binomial fits these are Wald intervals with normal quantiles,
+or t quantiles when the dispersion is estimated (\code{overdispersion}): their
+covariance is the inverse information of all parameters, joinpoints
 included, and also holds for the AAPC, whose weights depend on the
 joinpoints; the interval of a joinpoint is based on the profile deviance.
 A segment with fewer than two observations beside its joinpoints gets no
@@ -123,11 +124,9 @@ intervals covered about 90\% when a slope change was small for the
 precision of the data, and up to 99\% when a very large change fell
 exactly on an observed \code{x}, where the joinpoint is always found. A large
 change between two observations needs candidates there (\code{n_grid} in
-\code{\link[=jp_control]{jp_control()}}); otherwise the intervals can miss it. With
-\code{overdispersion = TRUE} and few observations they cover less, since
-normal quantiles ignore that the dispersion is estimated. Empirical
-quantile intervals re-estimate the joinpoints in every resample. All
-intervals condition on the selected number of joinpoints.}
+\code{\link[=jp_control]{jp_control()}}); otherwise the intervals can miss it. Empirical quantile
+intervals re-estimate the joinpoints in every resample. All intervals
+condition on the selected number of joinpoints.}
 
 \item{covariates}{Optional one-sided formula of covariates adjusted for in
 every segment, for example \code{~ factor(month)} for seasonality. The
@@ -150,7 +149,13 @@ dispersion parameter (quasi-likelihood) instead of fixing it at 1
 (maximum likelihood): the Pearson statistic of the largest model divided
 by the number of observations less its coefficients and joinpoints, and
 at least 1. It scales the Wald covariances and the deviances in the
-criteria and is reported by \code{\link[=model_selection]{model_selection()}}.}
+criteria and is reported by \code{\link[=model_selection]{model_selection()}}. Since it is estimated,
+all tests and intervals of every model, with or without joinpoints, then
+use its degrees of freedom, that same number of observations less
+parameters: t quantiles, and an F quantile for the profile deviance
+intervals of the joinpoints. With the dispersion fixed at 1 they use
+normal and chi-square quantiles. For counts without overdispersion these
+intervals are wider than needed.}
 
 \item{exclude}{Values of \code{x} to exclude from model fitting. Excluded
 points are kept in the data and graphs; their responses are not checked

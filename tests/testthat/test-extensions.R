@@ -272,15 +272,17 @@ test_that("likelihood models without joinpoints keep the usual standard errors",
     f <- joinpoint(d, x, count = cnt, population = pop, family = "poisson",
                    kmax = 0, method = "bic", overdispersion = o)
     phi <- model_selection(f)$criteria$dispersion
+    # Normal with the dispersion fixed at 1, t when it is estimated.
+    df <- if (o) 13 else Inf
     ref <- vcov(glm(cnt ~ x + offset(log(pop)), family = poisson(), data = d,
                     control = glm.control(epsilon = 1e-14)))
     expect_equal(unname(vcov(f)), unname(phi * ref), tolerance = 1e-6,
                  ignore_attr = TRUE)
-    expect_equal(model_estimates(f)$df, c(Inf, Inf))
+    expect_equal(model_estimates(f)$df, c(df, df))
     a <- aapc(f)
     expect_equal(log1p(c(a$lower, a$upper) / 100),
                  coef(f)[["Slope 1"]] +
-                   c(-1, 1) * qnorm(0.975) * sqrt(phi * ref[2, 2]),
+                   c(-1, 1) * qt(0.975, df) * sqrt(phi * ref[2, 2]),
                  tolerance = 1e-6)
   }
 })
@@ -348,4 +350,81 @@ test_that("AAPC limits on a joinpoint belong to the segment inside the range", {
                    family = "poisson", kmin = 1, kmax = 1, method = "bic")
   expect_equal(aapc(far)[c("lower", "upper")], aapc(f)[c("lower", "upper")],
                tolerance = 1e-6)
+})
+
+test_that("an estimated dispersion gives the inference of quasi-likelihood", {
+  # Noise well above Poisson variation, so that the dispersion exceeds 1.
+  d <- data.frame(x = 1:14, pop = 1e5, cnt = round(
+    exp(6 + 0.05 * (1:14) + 0.15 * sin(5 * (1:14)))))
+  f <- joinpoint(d, x, count = cnt, population = pop, family = "poisson",
+                 kmax = 0, method = "bic", overdispersion = TRUE)
+  ref <- summary(glm(cnt ~ x + offset(log(pop / 1e5)), data = d,
+                     family = quasipoisson(),
+                     control = glm.control(epsilon = 1e-14)))
+  expect_gt(ref$dispersion, 1)
+  me <- model_estimates(f)
+  expect_equal(unname(as.matrix(me[c("estimate", "se", "statistic", "p_value")])),
+               unname(ref$coefficients), tolerance = 1e-6)
+  expect_equal(me$df, rep(ref$df.residual, 2))
+  # Not a Gaussian fit: no R squared.
+  expect_true(is.na(model_selection(f)$criteria$r_squared))
+})
+
+test_that("all intervals use the degrees of freedom of the dispersion", {
+  d <- jp_counts(1:24, noise = 3)
+  fit <- function(...) {
+    joinpoint(d, x, count = cnt, population = pop, family = "poisson",
+              kmax = 2, method = "bic", covariates = ~ z, jump = 5,
+              control = jp_control(aapc_last = 5), ...)
+  }
+  fq <- fit(overdispersion = TRUE)
+  f1 <- fit()
+  # The dispersion is that of the largest model: 24 observations less
+  # intercept, three slopes, two joinpoints, jump and covariate. Its degrees
+  # of freedom serve every model.
+  df <- 24 - 6 - 2
+  ms <- fq$fits[[1]]$models
+  big <- ms[["2"]]
+  phi <- sum(big$wresid^2) / df
+  expect_gt(phi, 1)
+  for (k in 0:2) {
+    m <- ms[[k + 1]]
+    m1 <- f1$fits[[1]]$models[[k + 1]]
+    expect_equal(m$mse, phi, tolerance = 1e-6)
+    expect_equal(m$tau, m1$tau)
+    me <- model_estimates(fq, model = k)
+    expect_equal(me$df, rep(df, nrow(me)))
+    expect_equal(me$se, sqrt(phi) * model_estimates(f1, model = k)$se,
+                 tolerance = 1e-6)
+    expect_equal(me$p_value, 2 * pt(-abs(me$statistic), df))
+    # Slopes and average slopes, within a segment and across joinpoints.
+    q <- qt(0.975, df)
+    se <- me$se[startsWith(me$parameter, "Slope") & !grepl(" - ", me$parameter)]
+    a <- apc(fq, model = k)
+    expect_equal(log1p(a$upper / 100) - log1p(a$lower / 100), 2 * q * se,
+                 tolerance = 1e-6)
+    expect_equal(a$p_value, me$p_value[match(paste("Slope", a$segment),
+                                             me$parameter)])
+    a <- m$aapc
+    expect_equal(log1p(a$upper / 100) - log1p(a$lower / 100), 2 * q * a$se_log,
+                 tolerance = 1e-6)
+    expect_equal(a$p_value, 2 * pt(-abs(a$statistic), df))
+    j <- m$jump_table[1, ]
+    expect_equal(c(j$upper - j$estimate, j$p_value),
+                 c(q * j$se, 2 * pt(-abs(j$test_statistic), df)))
+    # The joinpoint interval: F for an estimated, chi-square for a fixed
+    # dispersion.
+    if (k > 0) {
+      x <- fq$fits[[1]]$candidates
+      for (i in seq_len(k)) {
+        dev <- m$profile[, i] - min(m$profile)
+        expect_equal(unlist(m$joinpoints[i, c("lower", "upper")]),
+                     range(x[dev <= phi * k * qf(0.95, k, df)]),
+                     ignore_attr = TRUE)
+        expect_equal(unlist(m1$joinpoints[i, c("lower", "upper")]),
+                     range(x[dev <= qchisq(0.95, k)]), ignore_attr = TRUE)
+      }
+    }
+  }
+  expect_equal(model_estimates(f1)$df, rep(Inf, nrow(model_estimates(f1))))
 })

@@ -218,8 +218,9 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
 #'   Poisson and binomial fits and for continuous joinpoints). Parametric
 #'   standard errors of segment trends come from separate regressions of the
 #'   segments, which allows for estimated joinpoints in large samples. For
-#'   Poisson and binomial fits these are Wald intervals with normal quantiles:
-#'   their covariance is the inverse information of all parameters, joinpoints
+#'   Poisson and binomial fits these are Wald intervals with normal quantiles,
+#'   or t quantiles when the dispersion is estimated (`overdispersion`): their
+#'   covariance is the inverse information of all parameters, joinpoints
 #'   included, and also holds for the AAPC, whose weights depend on the
 #'   joinpoints; the interval of a joinpoint is based on the profile deviance.
 #'   A segment with fewer than two observations beside its joinpoints gets no
@@ -228,11 +229,9 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
 #'   precision of the data, and up to 99% when a very large change fell
 #'   exactly on an observed `x`, where the joinpoint is always found. A large
 #'   change between two observations needs candidates there (`n_grid` in
-#'   [jp_control()]); otherwise the intervals can miss it. With
-#'   `overdispersion = TRUE` and few observations they cover less, since
-#'   normal quantiles ignore that the dispersion is estimated. Empirical
-#'   quantile intervals re-estimate the joinpoints in every resample. All
-#'   intervals condition on the selected number of joinpoints.
+#'   [jp_control()]); otherwise the intervals can miss it. Empirical quantile
+#'   intervals re-estimate the joinpoints in every resample. All intervals
+#'   condition on the selected number of joinpoints.
 #' @param covariates Optional one-sided formula of covariates adjusted for in
 #'   every segment, for example `~ factor(month)` for seasonality. The
 #'   covariates are centered, so the fitted trend refers to their average.
@@ -252,7 +251,13 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
 #'   (maximum likelihood): the Pearson statistic of the largest model divided
 #'   by the number of observations less its coefficients and joinpoints, and
 #'   at least 1. It scales the Wald covariances and the deviances in the
-#'   criteria and is reported by [model_selection()].
+#'   criteria and is reported by [model_selection()]. Since it is estimated,
+#'   all tests and intervals of every model, with or without joinpoints, then
+#'   use its degrees of freedom, that same number of observations less
+#'   parameters: t quantiles, and an F quantile for the profile deviance
+#'   intervals of the joinpoints. With the dispersion fixed at 1 they use
+#'   normal and chi-square quantiles. For counts without overdispersion these
+#'   intervals are wider than needed.
 #' @param exclude Values of `x` to exclude from model fitting. Excluded
 #'   points are kept in the data and graphs; their responses are not checked
 #'   or transformed, so an excluded zero does not prevent a log-linear fit.
