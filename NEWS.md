@@ -47,8 +47,9 @@
   of the data.
 * `jp_compare()` has a new argument `permute`. The default, `"nci"`,
   exchanges the null model residuals of the two groups only within the same
-  time point, the exchangeability assumption that the NCI Joinpoint software
-  documents for its test of parallelism. **Default p values of `jp_compare()`
+  time point, the procedure of Kim et al. (2004) and the exchangeability
+  assumption that the NCI Joinpoint software documents for its test of
+  parallelism. **Default p values of `jp_compare()`
   therefore change**; test statistics do not. `permute = "all"` permutes the
   residuals over groups and time points and gives the p values of version
   0.1.0 for the same seed. A warning is given when a series is too short for
