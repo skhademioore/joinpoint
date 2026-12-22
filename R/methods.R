@@ -657,9 +657,7 @@ print.joinpoint <- function(x, digits = 3, ...) {
         " at alpha = ", ctl$alpha_apc, ", ", nm$aapc_abbr, " at alpha = ",
         ctl$alpha_aapc, ".\n", sep = "")
   }
-  cat("Intervals are conditional on the selected number of joinpoints",
-      if (s$family != "gaussian") " and on their estimated locations",
-      ".\n", sep = "")
+  cat("Intervals are conditional on the selected number of joinpoints.\n")
   invisible(x)
 }
 
