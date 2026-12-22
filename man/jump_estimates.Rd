@@ -34,7 +34,9 @@ the jump that fit almost as well as the estimate when the joinpoints are
 placed again for each value: those whose smallest residual sum of squares
 is at most \code{1 + F / df} times the minimum, with \code{F} the \code{1 - alpha_jump}
 quantile of the F distribution with 1 and \code{df} degrees of freedom and \code{df}
-the observations less all coefficients and joinpoints. The p value is that
+the observations less all coefficients and joinpoints (with
+\code{known_variance = TRUE}, at most \code{F} above the minimum, with \code{variance_df}
+degrees of freedom). The p value is that
 of the same comparison at a jump of 0 and \code{test_statistic} its signed
 square root, on the scale of a t statistic. Without joinpoints this is the
 t interval and test of the regression coefficient. The standard error

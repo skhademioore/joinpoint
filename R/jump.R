@@ -8,7 +8,8 @@
 # below is that of the profile of the jump g over all placements,
 #   {g : min_tau SSE(g, tau) <= SSE_min (1 + F(1 - alpha; 1, df) / df)},
 # with df = n - 2 (k + 1) less the extra coefficients. For fixed joinpoints
-# (or none) it is the t interval of the jump.
+# (or none) it is the t interval of the jump. When the variances are known,
+# SSE / df is not estimated but 1, and F has their degrees of freedom.
 
 # Smallest SSE of k joinpoint models with the jump fixed at each value in
 # `g`: the jump is subtracted from the response, one response per value.
@@ -26,12 +27,15 @@ jp_jump_sse <- function(g, m, y, S, cand, cons, covars, engine = "compiled") {
 jp_jump_profile <- function(m, y, S, cand, cons, covars, alpha,
                             engine = "compiled") {
   df <- jp_resid_df(m)
-  if (m$k == 0L || df <= 0 || m$sse <= (m$sse_floor %||% 0)) {
+  known <- !is.null(m$variance_df)
+  if (m$k == 0L || df <= 0 || (!known && m$sse <= (m$sse_floor %||% 0))) {
     return(NULL)
   }
+  s2 <- if (known) 1 else m$sse / df
+  if (known) df <- m$variance_df
   sse <- function(g) jp_jump_sse(g, m, y, S, cand, cons, covars, engine)
   g0 <- m$coef[["jump"]]
-  crit <- m$sse * (1 + stats::qf(1 - alpha, 1, df) / df)
+  crit <- m$sse + s2 * stats::qf(1 - alpha, 1, df)
   # Half width for the estimated joinpoints, the unit of the scan.
   U <- jp_whiten_mat(S)
   X <- jp_design(m$x - m$ctr, m$tau - m$ctr, covars)
@@ -58,7 +62,7 @@ jp_jump_profile <- function(m, y, S, cand, cons, covars, alpha,
     at[a] + (at[a + 1L] - at[a]) *
       min(1, max(0, (crit - q[a]) / (q[a + 1L] - q[a])))
   }
-  t <- sign(g0) * sqrt(max(0, sse(0) - m$sse) / (m$sse / df))
+  t <- sign(g0) * sqrt(max(0, sse(0) - m$sse) / s2)
   list(lower = limit(-1), upper = limit(1), statistic = t,
        p_value = 2 * stats::pt(-abs(t), df))
 }
