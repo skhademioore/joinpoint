@@ -117,6 +117,7 @@ jp_report(fit, "report.qmd")               # Quarto report (also .Rmd, .html, .d
 | Clustering of groups without an order; comparison of given groupings | `jp_cluster(order = "none", partitions = )` | Kim et al. (2014); Chen and Chen (2008) |
 | Standard populations: United States 2000, Canada 2011, WHO 2000 to 2025, Europe 2013, Segi, in 18 and 19 age groups | `std_populations` | |
 | Model estimates, covariance, goodness of fit (R squared, Durbin-Watson), data and export tables | `model_estimates()`, `vcov()`, `model_selection()`, `as.data.frame()`, `jp_export()` | |
+| SEER*Stat exports with their dictionary (`.dic`), with roles, labels and Joinpoint settings | `read_seerstat()`, `jp_run()` | |
 | Interactive graphics with tooltips, linked highlighting and zoom | `jp_interactive()`, `interactive = TRUE` | |
 | Tables, figures and reports for Word, LaTeX, PDF, HTML, R Markdown and Quarto | `jp_save()`, `jp_report()` | |
 
@@ -138,6 +139,7 @@ against; the package still needs its compiled code.
 | Function | Purpose |
 |----------|---------|
 | `joinpoint()`, `jp_control()` | Fit joinpoint models; search, selection and interval settings |
+| `read_seerstat()`, `jp_settings()`, `jp_run()` | Read SEER*Stat exports, show their settings and fit them |
 | `apc()`, `aapc()`, `joinpoints()` | Segment APCs, AAPCs and joinpoint locations with confidence intervals |
 | `model_selection()`, `model_estimates()`, `jump_estimates()` | Selection statistics and tests, coefficients, jump and comparability ratio |
 | `jp_table()` | Publication table of trends |

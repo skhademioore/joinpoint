@@ -47,6 +47,14 @@ reference:
   - jp_survey
   - jp_pool
 
+- title: Import
+  desc: >
+    Data exported from SEER*Stat with their dictionary, and fits from the
+    settings in the file.
+  contents:
+  - read_seerstat
+  - jp_settings
+
 - title: Trend estimates
   desc: >
     Segment APCs, AAPCs and joinpoint locations with their confidence
