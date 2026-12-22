@@ -85,6 +85,11 @@
   covariance is missing, and when the covariance rests on too few sampling
   units; `smooth = TRUE` stabilizes it. `scale = "logit"` gives log odds for
   proportions near 0 or 1.
+* `jp_survey_records()` calculates yearly means, proportions, ratios or
+  totals from the records of a survey (weights, strata, clusters of several
+  stages, finite population corrections, or a design object of the survey
+  package, also with replicate weights), with their covariance between years
+  and optional age standardization, as data for `joinpoint()`.
 * `joinpoint(known_variance = TRUE)` takes the standard errors or the
   covariance of the estimates as they are, instead of estimating their
   scale from the scatter around the trend, with the degrees of freedom
