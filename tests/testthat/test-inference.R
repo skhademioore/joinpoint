@@ -516,6 +516,9 @@ test_that("AAPCs are compared by a t test with Satterthwaite degrees of freedom"
                as.vector(qnorm(0.975) * 100 * sqrt(vn[i] + vn[j])))
   expect_equal(nci$se, as.vector(100 * sqrt(vn[i] + vn[j])))
   expect_equal(nci$difference / nci$se, nci$statistic)
+  td <- joinpoint:::tidy.jp_comparison(
+    jp_compare(f, n_perm = 19, aapc_pairs = "all"), what = "aapc")
+  expect_equal(td$std.error, all$se)
   # The setting of the fit is the default.
   f$settings$control$aapc_variance <- "nci"
   expect_equal(cmp(aapc_pairs = "all"), nci)

@@ -128,9 +128,8 @@
   whose first test rejects.
 * `method = "wbic_alt"` selects the number of joinpoints by the weighted BIC
   with the smallest instead of the largest local partial R squared as weight
-  (Kim et al. 2023, remark 4.3). It is meant for comparison with other
-  analyses; the National Center for Health Statistics reports that NCI does
-  not generally recommend it. The default remains `"wbic"`.
+  (Kim et al. 2023, remark 4.3). It is meant for comparison only: with clear
+  changes it often selects too many joinpoints. The default remains `"wbic"`.
 
 # joinpoint 0.1.0
 

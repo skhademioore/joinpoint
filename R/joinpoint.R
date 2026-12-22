@@ -241,11 +241,12 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
 #'   BIC lies between BIC and BIC3, with the largest local partial R squared
 #'   of the joinpoints as the weight of BIC3. `"wbic_alt"` uses the smallest
 #'   instead (Kim et al. 2023, remark 4.3). It is less conservative and meant
-#'   only for comparison with analyses that used the weighted BIC alternative
-#'   of the NCI Joinpoint program, whose help does not give a formula. The
-#'   National Center for Health Statistics reports that NCI does not
-#'   generally recommend that method and that it performs worst of the
-#'   data-driven BIC methods (Irimata et al. 2022). An unnecessary joinpoint
+#'   only for comparison. The NCI Joinpoint program also offers a less
+#'   conservative "weighted BIC alternative", but its formula is not
+#'   published, so results need not agree. The National Center for Health
+#'   Statistics reports that NCI does not generally recommend that method and
+#'   that it performs worst of the data-driven BIC methods (Irimata et al.
+#'   2022). An unnecessary joinpoint
 #'   has a small partial R squared, which lowers the weight and so the penalty
 #'   of the larger model: with clear changes `"wbic_alt"` often selects too
 #'   many joinpoints, more often than BIC. The modified BIC follows
