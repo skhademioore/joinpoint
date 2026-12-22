@@ -10,7 +10,8 @@ jp_compare(
   alpha = 0.05,
   n_perm = 4499,
   seed = 7160,
-  p_adjust = "none"
+  p_adjust = "none",
+  permute = c("nci", "all")
 )
 }
 \arguments{
@@ -28,6 +29,11 @@ fitted with uncorrelated errors.}
 \item{p_adjust}{Method of \code{\link[stats:p.adjust]{stats::p.adjust()}} applied to the p values of
 the tests of all pairs, for example \code{"holm"} when many pairs are
 compared; the unadjusted p values are kept in \code{p_unadjusted}.}
+
+\item{permute}{How the residuals of the null model are permuted:
+\code{"nci"} exchanges the residuals of the two groups at each time point
+with probability 1/2, \code{"all"} permutes them over groups and time points
+(the scheme of version 0.1.0). See the section on permutation.}
 }
 \value{
 An object of class \code{jp_comparison}: a data frame with one row per
@@ -51,6 +57,40 @@ that also gives its confidence interval, and parametric variances, also
 when the fit used empirical quantile intervals; these follow-up p values
 are not adjusted.
 }
+\section{Permutation of the residuals}{
+
+The null model is fitted to both groups, its residuals are permuted and
+added back to its fitted values, and the test statistic is recalculated.
+Residuals are divided by their standard errors before they are permuted
+and multiplied by those of their new position afterwards, so that groups
+with different supplied or Poisson variances can be compared; exchanging
+the raw residuals of such groups would reject far too often.
+
+With \code{permute = "nci"} a residual never leaves its time point. This
+needs the two residuals of a time point to be exchangeable, the assumption
+stated for the test of parallelism in the documentation of the NCI
+Joinpoint software, but not that the variance is the same at all time
+points, nor that the two series are independent as long as their errors
+have equal variances after weighting. \code{permute = "all"} assumes that all
+standardized residuals of both groups are exchangeable. In simulations
+with 15 and 30 time points both schemes kept the level of the test similarly
+well for equal variances, where \code{"all"} had 2 to 10 percentage points more
+power. \code{"nci"} was closer to the level when the variance changed over
+time or between the groups without being modeled, and more powerful for
+positively correlated series. In weighted fits of groups whose standard
+errors differ severalfold \code{"all"} was closer to the level, and \code{"nci"}
+rejected somewhat too often. Choosing the number of joinpoints from the
+same data makes both slightly liberal.
+
+With \code{n} time points there are \code{2^n} exchanges within time points. When
+the groups have equal variances, exchanging every pair only mirrors the
+two groups, so p values cannot be much smaller than \code{2^(1 - n)}: 0.06 for
+5 time points and 0.002 for 10. A warning is given when this is not below
+\code{alpha}; adjusted p values of many pairs need longer series.
+Excluded observations take no part in the test, and both groups must have
+the same time points.
+}
+
 \examples{
 d <- subset(us_mortality, cause \%in\% c("Stroke", "Heart Disease"))
 fit <- joinpoint(d, year, rate, by = "cause", kmax = 2,
@@ -62,4 +102,8 @@ cmp
 Kim HJ, Fay MP, Yu B, Barrett MJ, Feuer EJ (2004).
 Comparability of segmented line regression models. Biometrics
 60:1005-1014.
+
+National Cancer Institute. Joinpoint Help System: Correlation in two
+series.
+\url{https://surveillance.cancer.gov/help/joinpoint/tech-help/frequently-asked-questions/correlation-in-two-series}
 }

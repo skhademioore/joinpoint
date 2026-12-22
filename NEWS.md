@@ -9,6 +9,15 @@
 * The grid search accepts a maximum number of joinpoints above the number
   of candidates also when a nearly exact fit is searched again from the
   residual vectors.
+* `jp_compare()` has a new argument `permute`. The default, `"nci"`,
+  exchanges the null model residuals of the two groups only within the same
+  time point, the exchangeability assumption that the NCI Joinpoint software
+  documents for its test of parallelism. **Default p values of `jp_compare()`
+  therefore change**; test statistics do not. `permute = "all"` permutes the
+  residuals over groups and time points and gives the p values of version
+  0.1.0 for the same seed. A warning is given when a series is too short for
+  the permutation within time points to reach `alpha`. The help page
+  describes when each scheme is preferable.
 
 # joinpoint 0.1.0
 

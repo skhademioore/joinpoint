@@ -42,7 +42,10 @@ Two hypotheses can be tested:
 The test fits the two series jointly under the null hypothesis and
 separately under the alternative, both with `K` joinpoints, where `K` is
 the largest number selected for either series alone or for the joint model.
-The p value comes from permuting the residuals of the null model.
+The p value comes from permuting the residuals of the null model: at each
+year the residuals of the two series are exchanged with probability one half
+(`permute = "nci"`). The alternative, `permute = "all"`, shuffles the
+residuals over both series and all years.
 
 ```{r}
 par_test <- jp_compare(fit, type = "parallel")
@@ -79,13 +82,25 @@ the final segments of the two series, which can differ greatly in length.
 
 ## When comparisons are valid
 
-The permutation test assumes the residuals of the two series are
-exchangeable. Two caveats follow:
+The permutation test assumes that the two residuals of the same year are
+exchangeable once they are divided by their standard errors. Some
+consequences:
 
-- Series measured on the same population, such as a total and its subgroup,
-  are correlated and violate this assumption.
+- The variance may change over the years, because residuals stay in their
+  year. With `permute = "all"` it must not, unless the weights account for it.
+- Series measured on the same population can be correlated. Exchanging the
+  residuals within years keeps a correlation between series of equal
+  variance, but shuffling them over years destroys it, which makes
+  `permute = "all"` very conservative for positively correlated series. The
+  documentation of the NCI Joinpoint software advises against the test for
+  correlated series; a total and its own subgroup should not be compared.
 - Very unequal weights, such as a rare and a common cause analyzed with
-  Poisson variance, let the more precise series dominate the joint fit.
+  Poisson variance, let the more precise series dominate the joint fit. The
+  test within years then rejects somewhat too often; `permute = "all"` is
+  the better choice for independent series whose standard errors differ
+  severalfold.
+- Short series have few exchanges. With five years no p value can be much
+  below 0.06, and `jp_compare()` warns.
 
 The comparison requires uncorrelated errors and the same years in both
 series; `jp_compare()` checks both.

@@ -65,12 +65,51 @@ jp_light_select <- function(x, y, S, models, method, ctrl, cand, cons,
 #' @param p_adjust Method of [stats::p.adjust()] applied to the p values of
 #'   the tests of all pairs, for example `"holm"` when many pairs are
 #'   compared; the unadjusted p values are kept in `p_unadjusted`.
+#' @param permute How the residuals of the null model are permuted:
+#'   `"nci"` exchanges the residuals of the two groups at each time point
+#'   with probability 1/2, `"all"` permutes them over groups and time points
+#'   (the scheme of version 0.1.0). See the section on permutation.
+#' @section Permutation of the residuals:
+#' The null model is fitted to both groups, its residuals are permuted and
+#' added back to its fitted values, and the test statistic is recalculated.
+#' Residuals are divided by their standard errors before they are permuted
+#' and multiplied by those of their new position afterwards, so that groups
+#' with different supplied or Poisson variances can be compared; exchanging
+#' the raw residuals of such groups would reject far too often.
+#'
+#' With `permute = "nci"` a residual never leaves its time point. This
+#' needs the two residuals of a time point to be exchangeable, the assumption
+#' stated for the test of parallelism in the documentation of the NCI
+#' Joinpoint software, but not that the variance is the same at all time
+#' points, nor that the two series are independent as long as their errors
+#' have equal variances after weighting. `permute = "all"` assumes that all
+#' standardized residuals of both groups are exchangeable. In simulations
+#' with 15 and 30 time points both schemes kept the level of the test similarly
+#' well for equal variances, where `"all"` had 2 to 10 percentage points more
+#' power. `"nci"` was closer to the level when the variance changed over
+#' time or between the groups without being modeled, and more powerful for
+#' positively correlated series. In weighted fits of groups whose standard
+#' errors differ severalfold `"all"` was closer to the level, and `"nci"`
+#' rejected somewhat too often. Choosing the number of joinpoints from the
+#' same data makes both slightly liberal.
+#'
+#' With `n` time points there are `2^n` exchanges within time points. When
+#' the groups have equal variances, exchanging every pair only mirrors the
+#' two groups, so p values cannot be much smaller than `2^(1 - n)`: 0.06 for
+#' 5 time points and 0.002 for 10. A warning is given when this is not below
+#' `alpha`; adjusted p values of many pairs need longer series.
+#' Excluded observations take no part in the test, and both groups must have
+#' the same time points.
 #' @return An object of class `jp_comparison`: a data frame with one row per
 #'   pair and the attributes `aapc` (AAPC comparisons), `fits` (null model
 #'   fits) and `p_adjust`.
 #' @references Kim HJ, Fay MP, Yu B, Barrett MJ, Feuer EJ (2004).
 #'   Comparability of segmented line regression models. Biometrics
 #'   60:1005-1014.
+#'
+#'   National Cancer Institute. Joinpoint Help System: Correlation in two
+#'   series.
+#'   <https://surveillance.cancer.gov/help/joinpoint/tech-help/frequently-asked-questions/correlation-in-two-series>
 #' @export
 #' @examples
 #' d <- subset(us_mortality, cause %in% c("Stroke", "Heart Disease"))
@@ -80,10 +119,11 @@ jp_light_select <- function(x, y, S, models, method, ctrl, cand, cons,
 #' cmp
 jp_compare <- function(object, type = c("parallel", "coincidence"),
                        alpha = 0.05, n_perm = 4499, seed = 7160,
-                       p_adjust = "none") {
+                       p_adjust = "none", permute = c("nci", "all")) {
   stopifnot(inherits(object, "joinpoint"))
   type <- match.arg(type)
   p_adjust <- match.arg(p_adjust, stats::p.adjust.methods)
+  permute <- match.arg(permute)
   if (!(is.numeric(alpha) && length(alpha) == 1L && isTRUE(alpha > 0 &&
                                                           alpha < 1))) {
     stop("`alpha` must be a number in (0, 1).", call. = FALSE)
@@ -125,7 +165,7 @@ jp_compare <- function(object, type = c("parallel", "coincidence"),
     if (length(ids) < 2L) next
     for (pr in utils::combn(ids, 2L, simplify = FALSE)) {
       r <- jp_compare_pair(object, pr[1L], pr[2L], type, alpha, n_perm,
-                           seed, ctrl)
+                           seed, ctrl, permute)
       lab <- c(group1 = as.character(keys[[inner]][pr[1L]]),
                group2 = as.character(keys[[inner]][pr[2L]]))
       key <- keys[pr[1L], outer, drop = FALSE]
@@ -143,6 +183,17 @@ jp_compare <- function(object, type = c("parallel", "coincidence"),
   }
   out <- do.call(rbind, rows)
   rownames(out) <- NULL
+  if (permute == "nci") {
+    # Swapping every pair mirrors the two groups, so at least 2 of the 2^n
+    # arrangements reach the observed statistic.
+    np <- min(vapply(nulls, function(m) length(m$x) / 2, numeric(1)))
+    if (2^(1 - np) >= alpha) {
+      warning("With ", np, " time points the smallest p value of the ",
+              "permutation within time points is about ",
+              signif(2^(1 - np), 2), ", so the test cannot reject reliably ",
+              "at `alpha = ", alpha, "`; see `permute`.", call. = FALSE)
+    }
+  }
   if (p_adjust != "none") {
     out$p_unadjusted <- out$p_value
     out$p_value <- stats::p.adjust(out$p_value, p_adjust)
@@ -164,11 +215,27 @@ jp_compare <- function(object, type = c("parallel", "coincidence"),
   aapc <- do.call(rbind, aapcs)
   if (!is.null(aapc)) rownames(aapc) <- NULL
   structure(out, class = c("jp_comparison", "data.frame"), type = type,
-            aapc = aapc, fits = nulls, p_adjust = p_adjust, object = object)
+            aapc = aapc, fits = nulls, p_adjust = p_adjust, permute = permute,
+            object = object)
+}
+
+# Permuted whitened null residuals of two groups observed at the same time
+# points, one column per data set. "nci" swaps the two residuals of each
+# time point with probability 1/2; "all" permutes over groups and time.
+jp_permute_pair <- function(ew, n_perm, permute) {
+  n <- length(ew)
+  if (permute == "all") {
+    return(vapply(seq_len(n_perm), function(b) ew[sample.int(n)], numeric(n)))
+  }
+  m <- n / 2
+  swap <- matrix(stats::runif(m * n_perm) < 0.5, m, n_perm)
+  e1 <- ew[seq_len(m)]
+  e2 <- ew[m + seq_len(m)]
+  rbind(ifelse(swap, e2, e1), ifelse(swap, e1, e2))
 }
 
 jp_compare_pair <- function(object, i1, i2, type, alpha, n_perm, seed,
-                            ctrl) {
+                            ctrl, permute) {
   f1 <- object$fits[[i1]]
   f2 <- object$fits[[i2]]
   if (length(f1$x) != length(f2$x) || any(f1$x != f2$x)) {
@@ -212,13 +279,25 @@ jp_compare_pair <- function(object, i1, i2, type, alpha, n_perm, seed,
   stat <- fstat(rss0, rss1)
   ew <- drop(jp_apply_whiten(U, m0$resid))
   pstat <- jp_with_seed(seed, {
-    E <- vapply(seq_len(n_perm), function(b) ew[sample.int(n)], numeric(n))
+    E <- jp_permute_pair(ew, n_perm, permute)
     Ys <- m0$fitted + jp_unwhiten(U, E)
     r0 <- jp_grid_batch(x, Ys, S, cand, cons, K, extra,
                         engine = ctrl$engine)$sse[, K + 1L]
     r1 <- sep_fit(Ys[grp == 0, , drop = FALSE], f1$x, f1$S) +
       sep_fit(Ys[grp == 1, , drop = FALSE], f2$x, f2$S)
-    fstat(r0, r1)
+    ps <- fstat(r0, r1)
+    if (permute == "nci") {
+      # Swapping no pair gives the observed data and, with equal variances
+      # of the two groups, swapping every pair mirrors them: these ties are
+      # exact and must not depend on the rounding of the simulated data.
+      m <- length(f1$x)
+      tie <- colSums(E != ew) == 0
+      if (all(f1$S == f2$S)) {
+        tie <- tie | colSums(E != ew[c(m + seq_len(m), seq_len(m))]) == 0
+      }
+      ps[tie] <- stat
+    }
+    ps
   })
   pstat <- pstat[!is.na(pstat)]
   p <- (sum(jp_reaches(pstat, stat)) + 1) / (length(pstat) + 1)
@@ -267,6 +346,12 @@ print.jp_comparison <- function(x, ...) {
   if (!is.null(adj) && adj != "none") {
     cat(";", adj, "adjusted p values")
   }
+  cat("\nResiduals permuted",
+      if (identical(attr(x, "permute"), "nci")) {
+        "between the groups within time points"
+      } else {
+        "over groups and time points"
+      })
   cat("\n\n")
   print(jp_plain(x), digits = 4, row.names = FALSE)
   if (!is.null(attr(x, "aapc"))) {
@@ -347,5 +432,5 @@ autoplot.jp_comparison <- function(object, log_y = FALSE, ...) {
 # The comparison table without its class and attributes.
 jp_plain <- function(x) {
   structure(x, class = "data.frame", type = NULL, aapc = NULL, fits = NULL,
-            object = NULL)
+            permute = NULL, object = NULL)
 }
