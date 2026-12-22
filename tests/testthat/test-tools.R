@@ -174,3 +174,84 @@ test_that("a flat trend is not colored as a direction", {
   }))
   expect_false(any(keys %in% c("Increasing", "Decreasing")))
 })
+
+test_that("the standard populations have their published totals", {
+  tot <- tapply(std_populations$population, std_populations$standard, sum)
+  expect_equal(tot[["us2000"]], 274633642)
+  expect_equal(tot[["canada2011"]], 34342780)
+  expect_equal(tot[["esp2013_19"]], 100000)
+  expect_equal(as.vector(tot[c("us2000_million", "who2000_2025")]), c(1e6, 1e6))
+  pop <- function(s) {
+    with(std_populations[std_populations$standard == s, ],
+         stats::setNames(population, age_group))
+  }
+  pairs <- c("us2000", "us2000_million", "canada2011", "who2000_2025",
+             "esp2013_19")
+  for (s in pairs) {
+    a <- pop(s)
+    b <- pop(paste0(sub("_19$", "", s), "_18"))
+    expect_length(a, 19)
+    expect_length(b, 18)
+    expect_equal(unname(b), c(sum(a[1:2]), unname(a[-(1:2)])))
+    expect_equal(names(b), names(pop("segi1960")))
+  }
+  expect_equal(unname(pop("esp2013_18")[-18]), unname(pop("esp2013")[1:17]))
+  # Statistics Canada publishes ages 0 to 4 together
+  expect_equal(pop("canada2011_18")[["00-04"]], 1899064)
+  # The data sets of the first release come first and are unchanged
+  expect_equal(unique(std_populations$standard)[1:3],
+               c("us2000", "segi1960", "esp2013"))
+  expect_equal(sum(pop("us2000")[c("00", "01-04")]), 18986520)
+})
+
+test_that("a standard population is selected by name", {
+  s <- std_populations[std_populations$standard == "canada2011_18", ]
+  d <- expand.grid(year = 2000:2009, age = s$age_group,
+                   stringsAsFactors = FALSE)
+  d$pop <- 1e5
+  d$count <- 20 + seq_len(nrow(d)) %% 11
+  std <- stats::setNames(s$population, s$age_group)
+  ref <- age_adjust(d, year, count, pop, age, std)
+  expect_equal(age_adjust(d, year, count, pop, age, "canada2011_18"), ref)
+  # Other spellings of the same age groups
+  d2 <- d
+  d2$age <- sub("^0([0-9])", "\\1", sub("-0", "-", d2$age))
+  expect_equal(age_adjust(d2, year, count, pop, age, "canada2011_18"), ref)
+  d2$age <- sub("-", " to ", sub("85+", "85 and over", d$age, fixed = TRUE))
+  d2$age <- paste(d2$age, "years")
+  expect_equal(age_adjust(d2, year, count, pop, age, "canada2011_18"), ref)
+  # Part of the age range
+  expect_message(
+    p <- age_adjust(d[d$age %in% s$age_group[5:8], ], year, count, pop, age,
+                    "canada2011_18"),
+    "4 age groups"
+  )
+  expect_equal(nrow(p), 10)
+  # A column of the data takes precedence
+  d$canada2011_18 <- 1
+  expect_equal(age_adjust(d, year, count, pop, age, "canada2011_18")$rate,
+               age_adjust(d, year, count, pop, age, canada2011_18)$rate)
+  d$canada2011_18 <- NULL
+  # Groups that do not match, with the standards that do
+  expect_error(age_adjust(d, year, count, pop, age, "canada2011"),
+               "00-04.*canada2011_18")
+  expect_error(age_adjust(d, year, count, pop, age, "canada"),
+               "neither a column")
+  d$age[d$age == "05-09"][1:5] <- "5-9"
+  expect_error(age_adjust(d, year, count, pop, age, "canada2011_18"),
+               "Several labels")
+})
+
+test_that("clustering accepts the name of a standard population", {
+  ages <- c("60-64", "65-69", "70-74")
+  d <- expand.grid(year = 2000:2011, age = ages, stringsAsFactors = FALSE)
+  d$pop <- 1e5
+  d$count <- 200 + (seq_len(nrow(d)) * 7) %% 13
+  s <- std_populations[std_populations$standard == "who2000_2025", ]
+  std <- stats::setNames(s$population, s$age_group)
+  a <- jp_cluster(d, year, count, pop, age, "who2000_2025", kmax = 0,
+                  ci_method = "parametric")
+  b <- jp_cluster(d, year, count, pop, age, std, kmax = 0,
+                  ci_method = "parametric")
+  expect_equal(a$rates, b$rates)
+})

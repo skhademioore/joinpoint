@@ -16,9 +16,13 @@
 #' @param age Column of age groups. For clustering their order matters: the
 #'   levels of a factor, numeric order, or the leading number of each label
 #'   (for example \code{"0-4"}, \code{"5-9"}, \code{"85+"}).
-#' @param standard Either a column of `data` holding the standard
-#'   population of each row, or a numeric vector named by age group (for
-#'   example from [std_populations]).
+#' @param standard A column of `data` holding the standard population of
+#'   each row, a numeric vector named by age group, or the name of one of the
+#'   [std_populations], for example `"us2000"` (19 age groups) or
+#'   `"us2000_18"` (18 age groups). A column of that name in `data` takes
+#'   precedence. With the name of a standard, the age groups are matched by
+#'   their limits, so `"5-9"`, `"05-09"` and `"5 to 9 years"` are the same
+#'   group.
 #' @param by Optional character vector of by-variables.
 #' @param delay Optional column of delay factors (1 to 20).
 #' @param rate_per Rate multiplier.
@@ -26,11 +30,15 @@
 #'   and `population`, ready for [joinpoint()] with `y = rate, se = se`.
 #' @export
 #' @examples
-#' us <- subset(std_populations, standard == "segi1960")
-#' std <- stats::setNames(us$population, us$age_group)
-#' d <- expand.grid(year = 2000:2004, age = names(std))
+#' ages <- subset(std_populations, standard == "segi1960")$age_group
+#' d <- expand.grid(year = 2000:2004, age = ages)
 #' d$count <- 10 + seq_len(nrow(d)) %% 7
 #' d$pop <- 1e5
+#' age_adjust(d, year, count, pop, age, standard = "segi1960")
+#' age_adjust(d, year, count, pop, age, standard = "canada2011_18")
+#'
+#' # Any other standard is a vector named by age group
+#' std <- stats::setNames(rep(1, length(ages)), ages)
 #' age_adjust(d, year, count, pop, age, std)
 age_adjust <- function(data, x, count, population, age, standard, by = NULL,
                        delay = NULL, rate_per = 100000) {
@@ -40,6 +48,7 @@ age_adjust <- function(data, x, count, population, age, standard, by = NULL,
   an <- jp_col(substitute(age), data, "age")
   dn <- jp_col(substitute(delay), data, "delay")
   std_expr <- substitute(standard)
+  standard <- jp_named_standard(std_expr, standard, data, an)
   std <- jp_std_rows(std_expr, standard, data, an)
   cnt <- data[[cn]]
   pop <- data[[pn]]
@@ -74,6 +83,53 @@ age_adjust <- function(data, x, count, population, age, standard, by = NULL,
   out <- do.call(rbind, out)
   rownames(out) <- NULL
   out
+}
+
+# A name of `std_populations` that is not a column of `data` becomes the
+# vector of that standard, named by the labels of the data where the age
+# groups agree. Anything else is returned as it is; a bare column name of
+# `data` is not evaluated.
+jp_named_standard <- function(expr, standard, data, age) {
+  if (is.name(expr) && as.character(expr) %in% names(data)) return(NULL)
+  if (!is.character(standard) || length(standard) != 1L ||
+      standard %in% names(data)) {
+    return(standard)
+  }
+  all <- joinpoint::std_populations
+  s <- all[all$standard %in% standard, ]
+  if (!nrow(s)) {
+    stop("`standard` is neither a column of `data` nor one of the standard ",
+         "populations: ", toString(unique(all$standard)), ".", call. = FALSE)
+  }
+  lab <- unique(as.character(data[[age]]))
+  lab <- lab[!is.na(lab)]
+  key <- jp_age_key(lab)
+  if (anyDuplicated(key)) {
+    stop("Several labels of the same age group: ",
+         toString(lab[key %in% key[duplicated(key)]]), ".", call. = FALSE)
+  }
+  at <- match(key, jp_age_key(s$age_group))
+  if (anyNA(at)) {
+    fits <- vapply(split(all$age_group, all$standard),
+                   function(g) all(key %in% jp_age_key(g)), logical(1))
+    stop("Age groups that are not in the standard \"", standard, "\": ",
+         toString(lab[is.na(at)]), ".",
+         if (any(fits)) paste0(" Standards with the age groups of the data: ",
+                               toString(names(fits)[fits]), "."),
+         call. = FALSE)
+  }
+  s$age_group[at] <- lab
+  stats::setNames(s$population, s$age_group)
+}
+
+# Age labels reduced to their limits: "05-09", "5 to 9 years" and "5-9" are
+# "5-9", "85 and over" is "85+", and "<1" is "0".
+jp_age_key <- function(x) {
+  x <- gsub("years?|yrs?|[[:space:]]", "", tolower(x))
+  x <- gsub("to|\u2013", "-", x)
+  x <- sub("(andover|andolder|orover|orolder)$", "+", x)
+  x <- sub("^(<|under|lessthan)1$", "0", x)
+  gsub("(^|-)0+([0-9])", "\\1\\2", x)
 }
 
 # Standard population of each row: `standard` names a column of `data` or

@@ -28,9 +28,13 @@ cohort.}
 levels of a factor, numeric order, or the leading number of each label
 (for example \code{"0-4"}, \code{"5-9"}, \code{"85+"}).}
 
-\item{standard}{Either a column of \code{data} holding the standard
-population of each row, or a numeric vector named by age group (for
-example from \link{std_populations}).}
+\item{standard}{A column of \code{data} holding the standard population of
+each row, a numeric vector named by age group, or the name of one of the
+\link{std_populations}, for example \code{"us2000"} (19 age groups) or
+\code{"us2000_18"} (18 age groups). A column of that name in \code{data} takes
+precedence. With the name of a standard, the age groups are matched by
+their limits, so \code{"5-9"}, \code{"05-09"} and \code{"5 to 9 years"} are the same
+group.}
 
 \item{by}{Optional character vector of by-variables.}
 
@@ -54,10 +58,14 @@ For age groups \code{a} with counts \code{C_a}, populations \code{P_a}, delay fa
 \code{M^2 * sum(w_a^2 * D_a^2 * C_a / P_a^2)}, assuming Poisson counts.
 }
 \examples{
-us <- subset(std_populations, standard == "segi1960")
-std <- stats::setNames(us$population, us$age_group)
-d <- expand.grid(year = 2000:2004, age = names(std))
+ages <- subset(std_populations, standard == "segi1960")$age_group
+d <- expand.grid(year = 2000:2004, age = ages)
 d$count <- 10 + seq_len(nrow(d)) \%\% 7
 d$pop <- 1e5
+age_adjust(d, year, count, pop, age, standard = "segi1960")
+age_adjust(d, year, count, pop, age, standard = "canada2011_18")
+
+# Any other standard is a vector named by age group
+std <- stats::setNames(rep(1, length(ages)), ages)
 age_adjust(d, year, count, pop, age, std)
 }

@@ -5,27 +5,59 @@
 \alias{std_populations}
 \title{Standard populations for age adjustment}
 \format{
-A data frame with columns \code{standard}, \code{age_group} and
-\code{population}. Standards: \code{"us2000"} (2000 United States standard
-population, Census P25-1130, 19 age groups), \code{"segi1960"} (Segi world
-standard, 18 groups, per 100,000) and \code{"esp2013"} (2013 European
-standard population, 19 groups, per 100,000).
+A data frame with 222 rows and 3 columns:
+\describe{
+\item{standard}{Name of the standard.}
+\item{age_group}{Age group, such as \code{"00"}, \code{"01-04"} and \code{"85+"}.}
+\item{population}{Standard population of the age group.}
+}
 }
 \source{
-United States Census Bureau, Current Population Reports
-P25-1130 (2000 standard); Segi M (1960), Cancer mortality for selected
-sites in 24 countries; Eurostat (2013), Revision of the European
-Standard Population.
+National Cancer Institute, SEER Program, Standard Populations,
+\url{https://seer.cancer.gov/stdpopulations/}, whose 2000 United States
+standard comes from United States Census Bureau, Current Population
+Reports P25-1130. Statistics Canada, Canadian Cancer Registry,
+population of July 1, 2011,
+\url{https://www.statcan.gc.ca/en/statistical-programs/document/3207_D12_T9_V2}
+(Statistics Canada Open Licence). Ahmad OB, Boschi-Pinto C, Lopez AD,
+Murray CJL, Lozano R, Inoue M (2001), Age standardization of rates: a
+new WHO standard, GPE Discussion Paper 31, World Health Organization.
+Eurostat (2013), Revision of the European Standard Population,
+\doi{10.2785/11470}. Segi M (1960), Cancer mortality for selected sites
+in 24 countries.
 }
 \usage{
 std_populations
 }
 \description{
 Standard population distributions by age group for direct age
-adjustment with \code{\link[=age_adjust]{age_adjust()}} and \code{\link[=jp_cluster]{jp_cluster()}}.
+adjustment with \code{\link[=age_adjust]{age_adjust()}} and \code{\link[=jp_cluster]{jp_cluster()}}, which accept the name
+of a standard, for example \code{standard = "canada2011"}. They include the
+standards offered by the NCI Joinpoint software.
+}
+\details{
+Standards in 19 age groups separate infants (0, 1-4, 5-9, ..., 85+).
+Those whose name ends in \verb{_18} are the same standards in 18 groups (0-4,
+5-9, ..., 85+). Choose the version whose groups are those of the data.\tabular{llll}{
+   Standard \tab 19 groups \tab 18 groups \tab Total \cr
+   United States 2000, population \tab \code{"us2000"} \tab \code{"us2000_18"} \tab 274,633,642 \cr
+   United States 2000, standard million \tab \code{"us2000_million"} \tab \code{"us2000_million_18"} \tab 1,000,000 \cr
+   Canada 2011 \tab \code{"canada2011"} \tab \code{"canada2011_18"} \tab 34,342,780 \cr
+   World, WHO 2000 to 2025 \tab \code{"who2000_2025"} \tab \code{"who2000_2025_18"} \tab 1,000,000 \cr
+   Europe (EU-27 plus EFTA 2011 to 2030) \tab \code{"esp2013_19"} \tab \code{"esp2013_18"} \tab 100,000 \cr
+   World, Segi 1960 \tab  \tab \code{"segi1960"} \tab 100,000 \cr
+}
+
+
+\code{"esp2013"} is the European standard in the groups 0-4, 5-9, ..., 85-89,
+90+. Only the proportions of a standard matter for age adjusted rates.
+The two forms of the 2000 United States standard differ by rounding.
+The WHO percentages add to 100.035 and give one value for ages 0 to 4;
+the integers, and the split of ages 0 and 1 to 4, are those of the SEER
+Program.
 }
 \examples{
-head(std_populations)
 tapply(std_populations$population, std_populations$standard, sum)
+subset(std_populations, standard == "canada2011_18")
 }
 \keyword{datasets}

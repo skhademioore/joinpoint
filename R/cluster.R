@@ -145,7 +145,9 @@ jp_cluster <- function(data, x, count, population, age, standard, by = NULL,
   pn <- jp_col(substitute(population), data, "population")
   an <- jp_col(substitute(age), data, "age")
   dn <- jp_col(substitute(delay), data, "delay")
-  data$.std <- jp_std_rows(substitute(standard), standard, data, an)
+  std_expr <- substitute(standard)
+  standard <- jp_named_standard(std_expr, standard, data, an)
+  data$.std <- jp_std_rows(std_expr, standard, data, an)
   data$.delay <- if (is.null(dn)) 1 else data[[dn]]
   jp_check_age_data(data, xn, an, by, data[[cn]], data[[pn]], data$.std,
                     data$.delay, rate_per)
