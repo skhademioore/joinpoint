@@ -509,3 +509,38 @@ test_that("delay adjusted rates are used on request", {
                "Standard Error")
   expect_warning(run("Delay type=both"), "fit again")
 })
+
+test_that("the sample analysis of the NCI Joinpoint software is reproduced", {
+  # Data: https://surveillance.cancer.gov/joinpoint/example.html, downloaded
+  # because SEER data are not redistributed with the package. Published
+  # results (version 5.3.0.0, weighted BIC, empirical quantile intervals):
+  # https://surveillance.cancer.gov/joinpoint/Sample.Analysis.Graph.png
+  skip_on_cran()
+  folder <- temp_dir()
+  files <- c("Sample.Dictionary.dic", "Sample.Data.txt")
+  old <- options(timeout = 30)
+  on.exit(options(old), add = TRUE)
+  for (f in files) {
+    ok <- tryCatch(
+      utils::download.file(
+        paste0("https://surveillance.cancer.gov/joinpoint/", f),
+        file.path(folder, f), mode = "wb", quiet = TRUE
+      ) == 0, error = function(e) FALSE, warning = function(w) FALSE
+    )
+    skip_if_not(ok, "The NCI sample files cannot be downloaded")
+  }
+  expect_silent(x <- read_seerstat(file.path(folder, files[1L])))
+  # The published analysis uses 5001 resamples; 500 give the same
+  # significance.
+  fit <- jp_run(x, kmax = 4, n_resample = 500, eq_seed = 10000)
+  a <- apc(fit)
+  a <- a[a$final, ]
+  sex <- trimws(as.character(a$Sex))
+  expect_equal(c(table(sex)) - 1,
+               c(Female = 1, Male = 1, "Male and female" = 1))
+  a <- a[sex == "Male and female", ]
+  expect_equal(a$start, c(2000, 2012))
+  expect_equal(a$end, c(2012, 2021))
+  expect_equal(round(a$estimate, 2), c(-2.79, -1.44))
+  expect_equal(a$lower > 0 | a$upper < 0, c(TRUE, FALSE))
+})
