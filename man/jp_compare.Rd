@@ -48,7 +48,10 @@ of the fit.}
 \value{
 An object of class \code{jp_comparison}: a data frame with one row per
 pair and the attributes \code{aapc} (AAPC comparisons), \code{fits} (null model
-fits) and \code{p_adjust}.
+fits) and \code{p_adjust}. In the AAPC comparisons \code{se} is the delta method
+standard error of \code{difference}, in percentage points. The t test and its
+\code{statistic} are on the log scale, so \code{difference / se} need not equal
+\code{statistic}; with \code{aapc_variance = "nci"} it does.
 }
 \description{
 Tests whether the joinpoint regression functions of two cohorts are

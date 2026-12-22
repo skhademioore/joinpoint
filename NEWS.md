@@ -119,10 +119,10 @@
   it differs from 0.1.0.
 * `jp_compare()` compares AAPCs with these variances, by a t test of the
   difference of the average log slopes with Satterthwaite's degrees of
-  freedom; the difference and its interval stay in percentage points. The z
-  test of version 0.1.0 almost never rejected equal AAPCs over the whole
-  series and so missed real differences, but rejected them too often over a
-  short range around a joinpoint. All p values and intervals of the AAPC
+  freedom; the difference, its interval and its standard error (new column
+  `se`) are in percentage points. The z test of version 0.1.0 almost never
+  rejected equal AAPCs over the whole series and so missed real differences,
+  but rejected them too often over a short range around a joinpoint. All p values and intervals of the AAPC
   comparison change; `aapc_variance = "nci"` gives the earlier test.
   `aapc_pairs = "all"` compares the AAPCs of all pairs, not only of those
   whose first test rejects.

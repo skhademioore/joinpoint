@@ -130,7 +130,10 @@ jp_light_select <- function(x, y, S, models, method, ctrl, cand, cons,
 #' the same time points.
 #' @return An object of class `jp_comparison`: a data frame with one row per
 #'   pair and the attributes `aapc` (AAPC comparisons), `fits` (null model
-#'   fits) and `p_adjust`.
+#'   fits) and `p_adjust`. In the AAPC comparisons `se` is the delta method
+#'   standard error of `difference`, in percentage points. The t test and its
+#'   `statistic` are on the log scale, so `difference / se` need not equal
+#'   `statistic`; with `aapc_variance = "nci"` it does.
 #' @references Kim HJ, Fay MP, Yu B, Barrett MJ, Feuer EJ (2004).
 #'   Comparability of segmented line regression models. Biometrics
 #'   60:1005-1014.
@@ -378,24 +381,25 @@ jp_compare_aapc <- function(f1, f2, alpha, variance = "first-last") {
   mu2 <- log1p(a2$estimate / 100)
   v1 <- a1$se_log^2
   v2 <- a2$se_log^2
+  # Delta method standard error of the difference in percentage points.
+  se <- 100 * sqrt(exp(2 * mu1) * v1 + exp(2 * mu2) * v2)
   if (variance == "nci") {
     df <- rep(Inf, length(d))
-    se <- 100 * sqrt(exp(2 * mu1) * v1 + exp(2 * mu2) * v2)
     stat <- d / se
     lim <- d + outer(se * stats::qnorm(1 - alpha / 2), c(-1, 1))
   } else {
     # Share of the first variance; two exact fits have none.
     w <- ifelse(v1 + v2 > 0, v1 / (v1 + v2), 0.5)
     df <- 1 / (w^2 / m1$df + (1 - w)^2 / m2$df)
-    se <- sqrt(v1 + v2)
-    stat <- ifelse(mu1 == mu2, 0, (mu1 - mu2) / se)
-    h <- outer(se * stats::qt(1 - alpha / 2, df), c(-1, 1))
+    se_mu <- sqrt(v1 + v2)
+    stat <- ifelse(mu1 == mu2, 0, (mu1 - mu2) / se_mu)
+    h <- outer(se_mu * stats::qt(1 - alpha / 2, df), c(-1, 1))
     lim <- 100 * (exp(mu1 + w * h) - exp(mu2 - (1 - w) * h))
   }
   p <- 2 * stats::pt(-abs(stat), df)
   data.frame(
     range = common, aapc1 = a1$estimate, aapc2 = a2$estimate,
-    difference = d, lower = lim[, 1L], upper = lim[, 2L],
+    difference = d, se = se, lower = lim[, 1L], upper = lim[, 2L],
     statistic = stat, df = df, p_value = p, significant = p < alpha,
     ci_method = "parametric"
   )

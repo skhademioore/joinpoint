@@ -493,8 +493,10 @@ test_that("AAPCs are compared by a t test with Satterthwaite degrees of freedom"
   }
   f$settings$control$alpha_aapc <- 0.05
   # Close to the delta method interval in percentage points.
-  half <- 100 * qt(0.975, df) * sqrt(exp(2 * a$log_estimate[i]) * v[i] +
-                                       exp(2 * a$log_estimate[j]) * v[j])
+  se <- 100 * sqrt(exp(2 * a$log_estimate[i]) * v[i] +
+                     exp(2 * a$log_estimate[j]) * v[j])
+  expect_equal(all$se, se)
+  half <- qt(0.975, df) * se
   expect_equal((all$upper - all$lower) / 2, half, tolerance = 0.01)
   # Pairs whose test does not reject are left out by default; the option
   # does not change the tests themselves.
@@ -512,6 +514,8 @@ test_that("AAPCs are compared by a t test with Satterthwaite degrees of freedom"
   vn <- tapply((w * se)^2, b$g, sum) * exp(2 * a$log_estimate)
   expect_equal(nci$upper - nci$difference,
                as.vector(qnorm(0.975) * 100 * sqrt(vn[i] + vn[j])))
+  expect_equal(nci$se, as.vector(100 * sqrt(vn[i] + vn[j])))
+  expect_equal(nci$difference / nci$se, nci$statistic)
   # The setting of the fit is the default.
   f$settings$control$aapc_variance <- "nci"
   expect_equal(cmp(aapc_pairs = "all"), nci)
