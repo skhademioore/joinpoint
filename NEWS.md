@@ -179,6 +179,15 @@
   longer whole years. Joinpoints, empirical quantile intervals (the default)
   and all other results do not change. `jp_control(tau_limits = "nci")` gives
   the previous limits.
+* `read_seerstat()` reads data exported from SEER*Stat with their dictionary
+  (`.dic`): labels, missing codes, thousands separators, footnote symbols,
+  quoted and compressed files. It recognizes the time, the rate, its standard
+  error, counts, populations and by-variables, and turns Joinpoint settings in
+  the dictionary into arguments. Entries that are not applied are reported.
+  `jp_run()` fits the model from the file, with any argument replaced, and
+  `jp_settings()` shows the roles and settings.
+* `age_adjust()` keeps the names of the time and by-variables when they are
+  not valid R names.
 
 # joinpoint 0.1.0
 

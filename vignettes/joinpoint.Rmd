@@ -124,6 +124,50 @@ every table to text files, one per table.
 jp_export(fit, "results", prefix = "mortality")
 ```
 
+## Data from SEER*Stat
+
+Cancer registries often export their rates from SEER*Stat, which writes a
+data file and a dictionary (`.dic`) that describes it. `read_seerstat()`
+reads the pair. This small example writes such an export first; with real
+data, only the last lines are needed.
+
+```{r}
+folder <- tempfile("seerstat")
+dir.create(folder)
+writeLines(c(
+  "[System]", "Output filename=C:\\Data\\cancer.txt",
+  "[Session Options]", "Type=Rate", "Maximum joinpoints=2",
+  "[Export Options]", "Field delimiter=tab", "Missing character=period",
+  "[Variables]",
+  "Var1Name=Cause", "Var1Dimension=Row",
+  "Var2Name=Year of death", "Var2Dimension=Row",
+  "Var3Name=Age-Adjusted Rate",
+  "[Format=Cause]", "0=Cancer", "1=Stroke"
+), file.path(folder, "cancer.dic"))
+export <- subset(us_mortality, cause %in% c("Cancer", "Stroke") & year >= 1960)
+writeLines(paste(as.integer(export$cause == "Stroke"), export$year,
+                 export$rate, sep = "\t"),
+           file.path(folder, "cancer.txt"))
+
+rates <- read_seerstat(file.path(folder, "cancer.dic"))
+head(rates, 3)
+```
+
+The data frame has the labels of the dictionary and remembers what each
+column is. `jp_settings()` shows it, together with the Joinpoint settings of
+the file, and `jp_run()` fits the model. Any argument of `joinpoint()` or
+`jp_control()` can be added or replaced:
+
+```{r}
+jp_settings(rates)
+fit_seer <- jp_run(rates, ci_method = "parametric", min_obs_end = 3)
+aapc(fit_seer)[, c("Cause", "start", "end", "estimate", "lower", "upper")]
+```
+
+```{r, include = FALSE}
+unlink(folder, recursive = TRUE)
+```
+
 ## Where to go next
 
 - `vignette("published-analysis")` reproduces a published joinpoint analysis
