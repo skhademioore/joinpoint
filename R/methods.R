@@ -679,13 +679,64 @@ jp_table <- function(object, model = "final", digits = 2, aapc = TRUE) {
 #' For binomial fits the jump is on the logit scale and `exp(jump)` is an
 #' odds ratio, labeled as such.
 #'
+#' A jump of 0 and a ratio of 1 are the same hypothesis: the ratio has the
+#' test statistic and p value of the jump, and its limits are the
+#' exponentiated limits of the jump, so the two rows always agree. The
+#' standard error of the ratio is that of the delta method.
+#'
+#' For least squares fits with joinpoints the interval contains the values of
+#' the jump that fit almost as well as the estimate when the joinpoints are
+#' placed again for each value: those whose smallest residual sum of squares
+#' is at most `1 + F / df` times the minimum, with `F` the `1 - alpha_jump`
+#' quantile of the F distribution with 1 and `df` degrees of freedom and `df`
+#' the observations less all coefficients and joinpoints. The p value is that
+#' of the same comparison at a jump of 0 and `test_statistic` its signed
+#' square root, on the scale of a t statistic. Without joinpoints this is the
+#' t interval and test of the regression coefficient. The standard error
+#' takes the joinpoints as known; it is missing when a joinpoint lies next to
+#' the coding change.
+#'
+#' Poisson and binomial fits have Wald intervals and tests, whose standard
+#' error allows for the estimated joinpoints by a separate line in every
+#' segment. This holds for joinpoints away from the coding change. With a
+#' joinpoint next to it the jump cannot be separated from those lines, and
+#' the standard error, interval and p value are missing.
+#'
+#' `confounded` is `TRUE` when the parametric interval of a joinpoint
+#' (at the level `alpha_joinpoint`) reaches the observations on either side
+#' of the coding change. A change of slope there can stand for part of the
+#' jump, with the same or almost the same fitted values: with yearly data,
+#' moving a joinpoint from the last year of the old coding to the first year
+#' of the new coding is offset exactly by the jump. The estimate then depends
+#' on where the joinpoint is placed and should not be reported by itself. The
+#' interval of least squares fits covers the possible placements. That of
+#' Poisson and binomial fits, when it is not missing, holds only near the
+#' estimated placement and should not be relied on: in simulations with a
+#' joinpoint at the coding change it contained the true jump in about half of
+#' the samples. A ratio from another source, such as a bridge coding study (`comparability_ratio`), avoids the problem.
+#' [joinpoint()] warns when this happens in the selected model.
+#'
+#' For comparability ratio models the table shows the supplied ratio with a
+#' normal test against 1, `(ratio - 1) / sqrt(cr_variance)`, and the interval
+#' `ratio -/+ z sqrt(cr_variance)`. They describe the supplied values only,
+#' not the fit, and are missing when `cr_variance` is 0.
+#'
+#' The confidence level is set by `alpha_jump` in [jp_control()].
+#'
 #' @inheritParams apc
-#' @return A data frame, or `NULL` when no jump model was fitted.
+#' @return A data frame, or `NULL` when the model has neither a jump nor a
+#'   comparability ratio.
 #' @examples
 #' heart <- subset(us_mortality, cause == "Heart Disease" & year >= 1950)
 #' fit <- joinpoint(heart, year, rate, kmax = 2, jump = 1978,
 #'                  ci_method = "parametric")
 #' jump_estimates(fit)
+#'
+#' # A ratio from a bridge coding study (values for illustration).
+#' fit_cr <- joinpoint(heart, year, rate, kmax = 2, jump = 1978,
+#'                     comparability_ratio = 1.03, cr_variance = 0.01^2,
+#'                     ci_method = "parametric")
+#' jump_estimates(fit_cr)
 #' @export
 jump_estimates <- function(object, model = "final") {
   stopifnot(inherits(object, "joinpoint"))

@@ -263,6 +263,7 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
 #' @param comparability_ratio,cr_variance Comparability ratio (new coding
 #'   over old coding) and its variance for the comparability ratio model.
 #'   Every observation before the change is multiplied by the ratio.
+#'   [jump_estimates()] tests the ratio against 1.
 #' @param cr_covariance How the uncertainty of the comparability ratio
 #'   enters the error covariance. `"shared"` (default): the one estimated
 #'   ratio multiplies every old coding observation, so by the delta method
@@ -271,13 +272,17 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
 #'   covariance is `s R + v u u'`, with `R` the relative covariance of the
 #'   observations (constant variance, `se`, autocorrelation or `vcov`), `u`
 #'   the indicator of the old coding observations and `s` estimated so that
-#'   the largest model has a weighted residual sum of squares equal to its
-#'   residual degrees of freedom; this covariance is then used with its scale,
-#'   so the known term is not rescaled. An exact fit (no residual variance)
-#'   makes it degenerate and is refused. `"nci"`: as the
-#'   NCI Joinpoint program, the variance of each adjusted old coding rate
-#'   becomes `CR^2 Var(r) + r^2 cr_variance`, independently for each
-#'   observation, and `cr_variance` is not used with constant variance.
+#'   the largest model, with its best joinpoints under this covariance, has a
+#'   weighted residual sum of squares equal to its residual degrees of freedom, `n - 2 (kmax + 1)` less the covariates.
+#'   The known term is not rescaled. Standard errors use the `s` estimated in
+#'   the same way from the model they belong to, so a very small `cr_variance`
+#'   gives the results of `cr_variance = 0`. An exact fit (no residual
+#'   variance) makes it degenerate and is refused. `"nci"`: as the NCI
+#'   Joinpoint program, the variance of each adjusted old coding rate
+#'   becomes `CR^2 Var(r) + r^2 cr_variance + Var(r) cr_variance`, the
+#'   variance of a product of independent variables (Goodman 1960),
+#'   independently for each observation, and `cr_variance` is not used with
+#'   constant variance.
 #' @param interval Interval label of `x` used in output, e.g. `"Annual"` or
 #'   `"Monthly"`.
 #' @param control Settings from [jp_control()].
@@ -305,6 +310,9 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
 #' Czajkowski M, Gill R, Rempala G (2008). Model selection in logistic
 #' joinpoint regression with applications to analyzing cohort mortality
 #' patterns. Statistics in Medicine 27:1508-1526.
+#'
+#' Goodman LA (1960). On the exact variance of products. Journal of the
+#' American Statistical Association 55:708-713.
 #' @export
 #' @examples
 #' tb <- subset(us_mortality, cause == "Tuberculosis")
@@ -581,7 +589,9 @@ jp_apply_cr <- function(d, last_old, cr, cr_var, variance, log) {
   if (variance != "constant" && cr_var > 0) {
     v_orig <- if (log) d$v * d$r^2 else d$v
     v_adj <- v_orig
-    v_adj[pre] <- cr^2 * v_orig[pre] + d$r[pre]^2 * cr_var
+    # Variance of a product of independent variables (Goodman 1960).
+    v_adj[pre] <- cr^2 * v_orig[pre] + d$r[pre]^2 * cr_var +
+      v_orig[pre] * cr_var
     d$v <- if (log) v_adj / r_adj^2 else v_adj
   }
   d$y <- if (log) {
@@ -605,5 +615,6 @@ jp_reserved_names <- c(
   "test_statistic", "reason", "null", "alternative", "alpha", "reject",
   "simulations", "group1", "group2", "test", "k_null", "k_group1",
   "k_group2", "df1", "df2", "result", "p_unadjusted", "aapc1", "aapc2",
-  "difference", "Trend", "Period", "Joinpoints", "Model", "Final", "p"
+  "difference", "confounded", "Trend", "Period", "Joinpoints", "Model",
+  "Final", "p"
 )

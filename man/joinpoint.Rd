@@ -164,7 +164,8 @@ coding. Fits the jump model, or the comparability ratio model when
 
 \item{comparability_ratio, cr_variance}{Comparability ratio (new coding
 over old coding) and its variance for the comparability ratio model.
-Every observation before the change is multiplied by the ratio.}
+Every observation before the change is multiplied by the ratio.
+\code{\link[=jump_estimates]{jump_estimates()}} tests the ratio against 1.}
 
 \item{cr_covariance}{How the uncertainty of the comparability ratio
 enters the error covariance. \code{"shared"} (default): the one estimated
@@ -174,13 +175,17 @@ the covariance of every pair of them on the log scale. The error
 covariance is \verb{s R + v u u'}, with \code{R} the relative covariance of the
 observations (constant variance, \code{se}, autocorrelation or \code{vcov}), \code{u}
 the indicator of the old coding observations and \code{s} estimated so that
-the largest model has a weighted residual sum of squares equal to its
-residual degrees of freedom; this covariance is then used with its scale,
-so the known term is not rescaled. An exact fit (no residual variance)
-makes it degenerate and is refused. \code{"nci"}: as the
-NCI Joinpoint program, the variance of each adjusted old coding rate
-becomes \verb{CR^2 Var(r) + r^2 cr_variance}, independently for each
-observation, and \code{cr_variance} is not used with constant variance.}
+the largest model, with its best joinpoints under this covariance, has a
+weighted residual sum of squares equal to its residual degrees of freedom, \code{n - 2 (kmax + 1)} less the covariates.
+The known term is not rescaled. Standard errors use the \code{s} estimated in
+the same way from the model they belong to, so a very small \code{cr_variance}
+gives the results of \code{cr_variance = 0}. An exact fit (no residual
+variance) makes it degenerate and is refused. \code{"nci"}: as the NCI
+Joinpoint program, the variance of each adjusted old coding rate
+becomes \verb{CR^2 Var(r) + r^2 cr_variance + Var(r) cr_variance}, the
+variance of a product of independent variables (Goodman 1960),
+independently for each observation, and \code{cr_variance} is not used with
+constant variance.}
 
 \item{interval}{Interval label of \code{x} used in output, e.g. \code{"Annual"} or
 \code{"Monthly"}.}
@@ -228,4 +233,7 @@ estimated. Journal of the American Statistical Association 61:1097-1129.
 Czajkowski M, Gill R, Rempala G (2008). Model selection in logistic
 joinpoint regression with applications to analyzing cohort mortality
 patterns. Statistics in Medicine 27:1508-1526.
+
+Goodman LA (1960). On the exact variance of products. Journal of the
+American Statistical Association 55:708-713.
 }
