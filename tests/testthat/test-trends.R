@@ -78,14 +78,21 @@ test_that("published segment tests and joinpoint interval are reproduced", {
                kmax = 2, method = "bic", ci_method = "parametric")
   fit <- do.call(joinpoint, args)
   # Khademioore et al. (2026), Table 4: segment p values 0.49 and < 0.001;
-  # joinpoint interval 2014-2019, reproduced by the conservative variant.
+  # joinpoint interval 2014-2019, reproduced by the literal formula on the
+  # grid of years.
   a <- apc(fit)
   expect_equal(round(a$p_value[1], 2), 0.49)
   expect_lt(a$p_value[2], 0.001)
-  expect_equal(unlist(joinpoints(fit)[c("lower", "upper")]),
+  grid <- do.call(joinpoint, c(args, list(
+    control = jp_control(tau_limits = "nci"))))
+  expect_equal(unlist(joinpoints(grid)[c("lower", "upper")]),
                c(lower = 2014, upper = 2017))
+  # The limits between the years lie within one year outside of these.
+  ci <- joinpoints(fit)
+  expect_true(ci$lower > 2013 && ci$lower <= 2014)
+  expect_true(ci$upper >= 2017 && ci$upper < 2018)
   lit <- do.call(joinpoint, c(args, list(
-    control = jp_control(tau_interval = "literal"))))
+    control = jp_control(tau_interval = "literal", tau_limits = "nci"))))
   expect_equal(unlist(joinpoints(lit)[c("lower", "upper")]),
                c(lower = 2014, upper = 2019))
 })

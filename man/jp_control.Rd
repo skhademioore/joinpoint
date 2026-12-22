@@ -28,7 +28,8 @@ jp_control(
   infeasible = c("reduce", "recommended", "skip"),
   tau_interval = c("lerman", "literal"),
   time_budget = 60,
-  engine = c("compiled", "R")
+  engine = c("compiled", "R"),
+  tau_limits = c("between", "nci")
 )
 }
 \arguments{
@@ -106,9 +107,19 @@ A warning is given in every case. A \code{kmin} above the feasible maximum
 is never lowered: the cohort is left out with a warning (the call fails
 if no cohort remains).}
 
-\item{tau_interval}{Parametric interval of joinpoint locations:
-\code{"lerman"} (Lerman 1980) or the more conservative \code{"literal"} variant
-\verb{Q (1 + k / (n - p)) F}, which reproduces some published intervals.}
+\item{tau_interval}{Cutoff of the parametric interval of joinpoint
+locations. A location is accepted when the best fit with the joinpoint
+there has a residual sum of squares of at most
+\verb{Q (1 + k F / (n - p))} (\code{"lerman"}, Lerman 1980), where \code{Q} is the
+minimum, \code{k} the number of joinpoints, \code{p} the number of parameters
+(joinpoints included) and \code{F} the quantile of the F distribution on \code{k}
+and \code{n - p} degrees of freedom. \code{"literal"} uses
+\verb{Q (1 + k / (n - p)) F}, the formula as printed in the help of the NCI
+Joinpoint software; it multiplies the whole bracket by \code{F} and gives
+wider intervals. Either cutoff allows for all \code{k} locations together, so
+the intervals of one model are simultaneous: with several joinpoints
+each interval is wider than one for that joinpoint alone. See
+\code{tau_limits} for where the limits lie.}
 
 \item{time_budget}{Approximate computing time, in seconds, allowed for
 the exhaustive search when \code{kmax} is left to its recommended value. The
@@ -129,6 +140,20 @@ simulated series of permutation tests and empirical quantile intervals.
 The package needs its compiled code with either engine. Continuous
 joinpoints and the Poisson and logistic models have their own searches,
 which this option does not affect.}
+
+\item{tau_limits}{Limits of the parametric interval of joinpoint
+locations when joinpoints are estimated on the grid. \code{"between"}: each
+limit lies where the residual sum of squares (deviance) crosses the
+cutoff, in general between the outermost accepted grid point and its
+neighbor; if the whole gap between them is accepted and a joinpoint may
+lie in it, the limit is that neighbor. \code{"nci"}: the outermost accepted
+grid points themselves, as the help of the NCI Joinpoint software
+describes. When the trend changes between two observations the latter is
+too short: in simulations with one such change the 95\% interval covered
+92 to 99\% with \code{"between"} and 4 to 93\% with \code{"nci"}, least for sharp
+changes, where it often consists of a single year. The estimates do not
+depend on this choice, nor do empirical intervals and continuous
+joinpoints.}
 }
 \value{
 A list of class \code{jp_control}.

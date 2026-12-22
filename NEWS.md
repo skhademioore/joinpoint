@@ -97,6 +97,20 @@
 * `vcov` can be used with several cohorts; each uses its own rows and columns.
 * The vignette "Trends in survey data" explains when each of these is
   appropriate.
+* The limits of the parametric confidence interval of a joinpoint are located
+  between the grid points, where the fit stops being close enough to the best
+  one. Version 0.1.0 reported the outermost accepted observations, as the help
+  of the NCI Joinpoint software describes. When a trend changes between two
+  observations that interval was too short: with a sharp change it often
+  consisted of a single year and missed the change. In simulations with one
+  change between two observations the 95% interval covered 4 to 93% before
+  and covers 92 to 99% now. Results change for fits with
+  `ci_method = "parametric"`, including Poisson and binomial fits, unless
+  `continuous = TRUE`: each limit moves outward by up to one grid step, so the
+  intervals are usually about one step wider in all and their limits are no
+  longer whole years. Joinpoints, empirical quantile intervals (the default)
+  and all other results do not change. `jp_control(tau_limits = "nci")` gives
+  the previous limits.
 
 # joinpoint 0.1.0
 

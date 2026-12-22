@@ -216,9 +216,13 @@ test_that("a constant series has an exact zero trend", {
 })
 
 test_that("an unidentified joinpoint gets the whole admissible interval", {
-  j <- joinpoints(L(data.frame(x = 1:20, y = 3 + .7 * (1:20)), kmin = 1,
-                    kmax = 1, method = "bic"))
+  d <- data.frame(x = 1:20, y = 3 + .7 * (1:20))
+  j <- joinpoints(L(d, kmin = 1, kmax = 1, method = "bic",
+                    control = jp_control(tau_limits = "nci")))
   expect_equal(c(j$lower, j$upper), c(3, 18))
+  # A joinpoint may also lie in the gaps next to the outermost years.
+  j <- joinpoints(L(d, kmin = 1, kmax = 1, method = "bic"))
+  expect_equal(c(j$lower, j$upper), c(2, 19))
 })
 
 test_that("an aliased parameter gets no standard error", {

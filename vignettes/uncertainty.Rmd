@@ -56,8 +56,11 @@ The **parametric** intervals treat the joinpoints as known. An APC interval
 uses t quantiles with the standard error from separate regressions of the
 segments; an AAPC interval uses normal quantiles, or t quantiles when its
 range lies inside one segment; and the interval of a joinpoint location
-collects the candidate locations whose best fit is close enough to the
-overall best (Lerman 1980).
+collects the locations whose best fit is close enough to the overall best
+(Lerman 1980), for all joinpoints of the model together. The joinpoints are
+estimated at observed years, but a trend can change between two of them, so
+the limits are located between the years, where the fit stops being close
+enough. `jp_control(tau_limits = "nci")` keeps to the years themselves.
 Simulations showed that they are too wide for the AAPC (Kim et al. 2017)
 and can be too narrow for short segments (Kim et al. 2022). The **empirical quantile** method,
 the package default, resamples the residuals, refits the whole model

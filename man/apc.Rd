@@ -36,6 +36,10 @@ joinpoint locations with confidence intervals.
 For linear models (\code{log = FALSE}) \code{aapc()} returns the average annual
 change (AAC), the length weighted mean of the segment slopes over the
 range, with the same interval construction as the AAPC.
+
+The parametric intervals of \code{joinpoints()} hold for all joinpoints of the
+model together, and their limits usually lie between two grid points; see
+\code{tau_interval} and \code{tau_limits} in \code{\link[=jp_control]{jp_control()}}.
 }
 \examples{
 tb <- subset(us_mortality, cause == "Tuberculosis")
