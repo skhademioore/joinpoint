@@ -22,8 +22,10 @@ jp_mc_rule <- function(early_stop, m, level) {
 # "curtailed" stops when the decision of all m simulations is certain. With
 # r1 the smallest count that is not significant after m simulations, that is
 # at S_n = r1 or at n - S_n = m - r1 + 1. "bvalue" stops as well when the
-# B-value (S_n - n level) / sqrt(m level (1 - level)) leaves (-z, z), here
-# for z = qnorm(0.95), the smallest boundary of Table 2 of Kim (2010).
+# B-value (S_n - n level) / sqrt(m level (1 - level)) leaves (-z, z). The
+# value z = qnorm(0.95) is the smallest one that Kim (2010, Table 2) uses
+# with 3620 simulations: a smaller z stops sooner, and at this one the
+# resampling risk is still that of all simulations.
 jp_mc_bound <- function(rule, m, level, z = stats::qnorm(0.95)) {
   id <- paste(rule, m, format(level, digits = 17), z)
   if (!is.null(jp_mc_bounds[[id]])) return(jp_mc_bounds[[id]])
