@@ -30,7 +30,8 @@ jp_control(
   time_budget = 60,
   engine = c("compiled", "R"),
   aapc_variance = c("first-last", "nci"),
-  tau_limits = c("between", "nci")
+  tau_limits = c("between", "nci"),
+  eq_support = c("kim2017", "kim2022")
 )
 }
 \arguments{
@@ -173,6 +174,11 @@ too short: in simulations with one such change the 95\% interval covered
 changes, where it often consists of a single year. The estimates do not
 depend on this choice, nor do empirical intervals and continuous
 joinpoints.}
+
+\item{eq_support}{How far the resampled residuals of the empirical quantile
+method can go beyond the observed ones: the rule of Kim et al. (2017),
+\code{"kim2017"}, or that of Kim et al. (2022), \code{"kim2022"}, which gives
+narrower intervals. The default is \code{"kim2017"}. See Details.}
 }
 \value{
 A list of class \code{jp_control}.
@@ -180,6 +186,53 @@ A list of class \code{jp_control}.
 \description{
 Settings of the grid search, model selection, confidence intervals,
 AAPC ranges and random number generation.
+}
+\details{
+The empirical quantile method draws residuals from the empirical
+distribution of the \code{n} observed ones, interpolated linearly between them
+and up to an end point on each side. With \code{Q1} and \code{Q3} the quartiles of
+the residuals and \code{IQR = Q3 - Q1}, \code{eq_support} sets the end points:
+\itemize{
+\item \code{"kim2017"}: the smallest residual minus and the largest plus
+\verb{log(3 + log(n)) IQR}.
+\item \code{"kim2022"}: \verb{Q1 - 1.5 IQR} and \verb{Q3 + 1.5 IQR}. When the smallest or
+largest residual is already at or beyond its end point, that end point is
+\verb{(2 / n) IQR} beyond the residual instead, so that an outlying residual
+is not extended much further.
+}
+
+The further the end points, the wider the intervals. With few observations
+the intervals can cover the true value less often than 95\%. Coverage (\%) of
+the 95\% intervals of APCs and AAPCs in simulations with normal errors and
+constant variance, lowest and highest over all segments, the full and the
+most recent range, and a small and a large change of slope (0.5 and 2
+error standard deviations per time point):\tabular{llll}{
+   Observations \tab Joinpoints \tab \code{"kim2017"} \tab \code{"kim2022"} \cr
+   12 \tab 0 \tab 97 \tab 94 \cr
+   12 \tab 1 \tab 94 to 96 \tab 90 to 93 \cr
+   12 \tab 2 \tab 90 to 95 \tab 84 to 90 \cr
+   20 \tab 0 \tab 97 \tab 95 \cr
+   20 \tab 1 \tab 97 to 98 \tab 94 to 95 \cr
+   20 \tab 2 \tab 94 to 99 \tab 89 to 97 \cr
+   40 \tab 0 \tab 97 \tab 95 \cr
+   40 \tab 1 \tab 96 to 97 \tab 94 to 95 \cr
+   40 \tab 2 \tab 96 to 97 \tab 92 to 94 \cr
+}
+
+
+The correct number of joinpoints was fitted, with 4000 series per setting
+(standard error 0.3 to 0.6 points). When the number is selected from the
+data and the changes are small, coverage can be much lower with either rule.
+The coverage of \code{"kim2022"} in these simulations is lower than that
+reported by Kim et al. (2022).
+
+The draws are centered at the mean of the distribution they come from. The
+papers do not describe this step. It changes nothing in the slopes,
+percent changes and joinpoints of a fit with constant variance, where an
+offset common to all residuals only moves the intercept (and the band of
+the fitted curve). With weights or correlated errors the
+standardized residuals need not average zero, and without centering the
+resampled trends would be shifted.
 }
 \examples{
 jp_control(n_grid = 1, aapc_last = c(5, 10))
@@ -195,6 +248,10 @@ average annual percent change in trend analysis. Statistics in Medicine
 Kim HJ, Luo J, Chen HS, et al. (2017). Improved confidence interval for
 average annual percent change in trend analysis. Statistics in Medicine
 36:3059-3074. \doi{10.1002/sim.7344}
+
+Kim HJ, Chen HS, Byrne J, Wheeler B, Feuer EJ (2022). Twenty years since
+Joinpoint 1.0: two major enhancements, their justification, and impact.
+Statistics in Medicine 41:3102-3130.
 
 Muggeo VMR (2010). Comment on 'Estimating average annual per cent change
 in trend analysis' by Clegg et al. Statistics in Medicine 29:1958-1960.
