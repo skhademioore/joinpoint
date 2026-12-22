@@ -187,13 +187,13 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
 #'   (standard errors provided or calculated) or `"poisson"`. Defaults to
 #'   `"se"` when standard errors are available and `"constant"` otherwise.
 #' @param autocorrelation First order autocorrelation of the errors: a number
-#'   in (-1, 1), or `"estimate"` to estimate it from the data. Lags count the
-#'   observations of the cohort in time order, excluded ones included, so the
-#'   observations are assumed equally spaced. The estimate is the lag one
-#'   autocorrelation of the residuals of the largest model (Kim et al. 2000)
-#'   or, with excluded observations, the maximum likelihood value of an AR(1)
-#'   process observed at the included positions (when every gap between them
-#'   is even the sign is not identified, and the nonnegative value is used).
+#'   in (-1, 1), `"estimate"` or `"nci"`. Errors at `x_i` and `x_j` have the
+#'   correlation `rho^(|x_i - x_j| / d)`, with `d` the usual spacing (the
+#'   median interval between neighboring observations of the cohort, excluded
+#'   ones included), so `rho` is the correlation of errors `d` apart and
+#'   unevenly spaced observations are handled by the elapsed time. A negative
+#'   value needs observations at whole multiples of `d`. See the section on
+#'   autocorrelated errors.
 #' @param vcov Optional variance-covariance matrix of the responses, with one
 #'   row and column per row of `data`. Every cohort uses its own rows and
 #'   columns; the covariance between cohorts is not used. Like `se`, it
@@ -304,6 +304,48 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
 #'   `"Monthly"`.
 #' @param control Settings from [jp_control()].
 #' @return An object of class `joinpoint`.
+#' @section Autocorrelated errors:
+#' `autocorrelation = "estimate"` estimates the correlation by restricted
+#' maximum likelihood (Cheang and Reinsel 2000), which allows for the
+#' estimated coefficients and joinpoints: residuals are less correlated than
+#' the errors, because the model follows part of them. It is estimated first
+#' given the largest model fitted under independence, then given the model
+#' that the weighted BIC selects under the first value, whatever `method`. A
+#' negative estimate is replaced by zero. The shared variance of a supplied
+#' comparability ratio is part of the likelihood, so that the common shift of
+#' the old coding observations is not taken for autocorrelation; `"nci"`
+#' ignores it.
+#'
+#' `autocorrelation = "nci"` is the lag one autocorrelation of the residuals
+#' of the largest model fitted under independence, not corrected for the
+#' fitted parameters and not truncated at zero. The [NCI Joinpoint
+#' program](https://surveillance.cancer.gov/help/joinpoint/tech-help/frequently-asked-questions/estimating-the-autocorrelation-parameter)
+#' also estimates the parameter from the model with the maximum number of
+#' joinpoints; its help refers to section 2.3 of Kim et al. (2000). Lags count observations, excluded ones
+#' included, so they are assumed equally spaced. With excluded observations it
+#' is the maximum likelihood value of an AR(1) process observed at the
+#' included positions (when every gap between them is even the sign is not
+#' identified, and the nonnegative value is used). It is strongly biased
+#' downwards when the largest model has many joinpoints for the length of the
+#' series: with independent errors it averaged -0.3 to -0.4 in simulated
+#' series of 12 to 40 observations with the recommended `kmax`, which makes
+#' the intervals too narrow and finds too many joinpoints.
+#'
+#' Intervals take the estimate as known and stay too narrow when the errors are
+#' autocorrelated, most of all strongly. In the same simulations the 95%
+#' parametric interval of the first APC, with the right number of joinpoints,
+#' contained the true value in 95% or more of the series with independent
+#' errors, in 90 to 95% at a correlation of 0.3, and in only 82 to 90% at 0.6,
+#' against 68 to 85% when that correlation was ignored and 65 to 78% with
+#' `"nci"`. Allowing for autocorrelation also costs power: a weak change of
+#' slope that was missed in 15% of simulated series of 40 independent
+#' observations was missed in 21% with `"estimate"`.
+#'
+#' The estimate also depends on `kmax`, because slow autocorrelated swings and
+#' changes of trend look alike: a warning is given when it exceeds 0.9, and a
+#' message with fewer than 24 observations, where any estimate is poor (Turner
+#' et al. 2021). Fitting a few fixed values, for example 0, 0.3 and 0.6, shows
+#' how far the conclusions depend on it.
 #' @references
 #' Kim HJ, Fay MP, Feuer EJ, Midthune DN (2000). Permutation tests for
 #' joinpoint regression with applications to cancer rates. Statistics in
@@ -330,6 +372,15 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
 #'
 #' Goodman LA (1960). On the exact variance of products. Journal of the
 #' American Statistical Association 55:708-713.
+#'
+#' Cheang WK, Reinsel GC (2000). Bias reduction of autoregressive estimates in
+#' time series regression model through restricted maximum likelihood. Journal
+#' of the American Statistical Association 95:1173-1184.
+#'
+#' Turner SL, Forbes AB, Karahalios A, Taljaard M, McKenzie JE (2021).
+#' Evaluation of statistical methods used in the analysis of interrupted time
+#' series studies: a simulation study. BMC Medical Research Methodology
+#' 21:181.
 #' @export
 #' @examples
 #' tb <- subset(us_mortality, cause == "Tuberculosis")
@@ -445,13 +496,15 @@ joinpoint <- function(data, x, y = NULL, by = NULL, se = NULL, count = NULL,
   variance <- match.arg(variance, if (glm) "glm" else
                           c("constant", "se", "poisson"))
   if (!(identical(autocorrelation, "estimate") ||
+        identical(autocorrelation, "nci") ||
         (is.numeric(autocorrelation) && length(autocorrelation) == 1L &&
          isTRUE(abs(autocorrelation) < 1)))) {
-    stop("`autocorrelation` must be \"estimate\" or a number in (-1, 1).",
+    stop("`autocorrelation` must be \"estimate\", \"nci\" or a number in ",
+         "(-1, 1).",
          call. = FALSE)
   }
-  if (!is.null(vcov) &&
-      (identical(autocorrelation, "estimate") || autocorrelation != 0)) {
+  ar <- is.character(autocorrelation) || autocorrelation != 0
+  if (!is.null(vcov) && ar) {
     stop("`vcov` already gives the correlation of the errors; leave ",
          "`autocorrelation` at 0.", call. = FALSE)
   }
@@ -459,8 +512,7 @@ joinpoint <- function(data, x, y = NULL, by = NULL, se = NULL, count = NULL,
     stop("`vcov` must be a square matrix with one row and column per row ",
          "of `data`.", call. = FALSE)
   }
-  if ((identical(autocorrelation, "estimate") || autocorrelation != 0) &&
-      variance == "poisson") {
+  if (ar && variance == "poisson") {
     stop("Autocorrelated errors are available with constant variance or ",
          "standard errors only.", call. = FALSE)
   }

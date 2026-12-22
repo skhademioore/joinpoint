@@ -278,19 +278,128 @@ test_that("a supplied comparability ratio is tested against 1", {
   expect_true(is.na(j$p_value))
 })
 
+test_that("autocorrelation follows the elapsed time", {
+  x <- c(1:6, 8, 11, 12, 13.5)
+  d <- data.frame(x, y = x + sin(x))
+  S <- one(L(d, kmax = 0, autocorrelation = .5))$S
+  expect_equal(S[6, 7], .5^2)
+  expect_equal(S[7, 8], .5^3)
+  expect_equal(S[1, 10], .5^12.5)
+  # The usual spacing is the unit, whatever that of x.
+  S2 <- one(L(transform(d, x = x * 5), kmax = 0, autocorrelation = .5))$S
+  expect_equal(S2, S)
+  expect_error(L(d, kmax = 0, autocorrelation = -.5), "negative")
+  # "nci" counts observations.
+  expect_warning(f <- L(d, kmax = 0, autocorrelation = "nci"), "elapsed")
+  f <- one(f)
+  expect_equal(f$S[6, 7], f$rho)
+})
+
+test_that("the restricted likelihood estimate agrees with a direct maximum", {
+  set.seed(5)
+  x <- c(1:12, 14:20, 23:32)
+  e <- drop(t(chol(.6^abs(outer(x, x, "-")))) %*% rnorm(length(x)))
+  s <- rep(c(1, 2), length.out = length(x))
+  y <- .1 * x + s * e
+  # The textbook form: residual likelihood with log |X' V^-1 X|.
+  X <- cbind(1, x)
+  nll <- function(r) {
+    V <- outer(s, s) * r^abs(outer(x, x, "-"))
+    W <- solve(V)
+    A <- crossprod(X, W %*% X)
+    res <- y - X %*% solve(A, crossprod(X, W %*% y))
+    c(determinant(V)$modulus + determinant(A)$modulus) +
+      (length(x) - 2) * log(c(crossprod(res, W %*% res)))
+  }
+  ref <- optimize(nll, c(0, .99))$minimum
+  f <- L(data.frame(x, y, s), se = "s", kmax = 0, autocorrelation = "estimate")
+  expect_equal(one(f)$rho, ref, tolerance = 1e-3)
+  expect_equal(joinpoint:::jp_reml_rho(x, y, s, numeric(0), NULL, x), ref,
+               tolerance = 1e-3)
+  # Both search engines give the same estimate.
+  rho <- vapply(c("compiled", "R"), function(e) {
+    one(L(data.frame(x, y, s), se = "s", kmax = 2,
+          autocorrelation = "estimate", control = jp_control(engine = e)))$rho
+  }, numeric(1))
+  expect_equal(rho[["R"]], rho[["compiled"]], tolerance = 1e-6)
+})
+
+test_that("the estimate allows for the shared error of a comparability ratio", {
+  set.seed(9)
+  x <- 1:30
+  u <- as.numeric(x <= 14)
+  e <- drop(t(chol(.5^abs(outer(x, x, "-")))) %*% rnorm(30)) * .02
+  y <- 2 + .03 * x + e
+  reml <- joinpoint:::jp_reml_rho
+  # A shift of all old observations by five standard deviations.
+  v <- .1^2
+  est <- reml(x, y + .1 * u, rep(1, 30), numeric(0), NULL, x,
+              shared = list(v = v, u = u))
+  # The textbook form, maximized over the correlation and the scale.
+  X <- cbind(1, x)
+  nll <- function(p) {
+    V <- exp(p[2]) * p[1]^abs(outer(x, x, "-")) + v * tcrossprod(u)
+    W <- solve(V)
+    A <- crossprod(X, W %*% X)
+    res <- y + .1 * u - X %*% solve(A, crossprod(X, W %*% (y + .1 * u)))
+    c(determinant(V)$modulus + determinant(A)$modulus + crossprod(res, W %*% res))
+  }
+  ref <- vapply(seq(.05, .95, .05), function(r) {
+    optimize(function(l) nll(c(r, l)), c(-12, 0))$objective
+  }, numeric(1))
+  i <- seq(.05, .95, .05)[which.min(ref)]
+  ref <- optimize(function(r) {
+    optimize(function(l) nll(c(r, l)), c(-12, 0), tol = 1e-8)$objective
+  }, i + c(-.05, .05))$minimum
+  expect_equal(est, ref, tolerance = 1e-3)
+  # Ignored, the shift passes for autocorrelation.
+  expect_gt(reml(x, y + .1 * u, rep(1, 30), numeric(0), NULL, x), est + .1)
+  # A negligible variance changes nothing, also through joinpoint().
+  expect_equal(reml(x, y, rep(1, 30), 9, NULL, x,
+                    shared = list(v = 1e-12, u = u)),
+               reml(x, y, rep(1, 30), 9, NULL, x), tolerance = 1e-4)
+  fit <- function(v) {
+    one(joinpoint(data.frame(x, y = exp(y)), x, y, jump = 14, kmax = 2,
+                  comparability_ratio = 1, cr_variance = v,
+                  autocorrelation = "estimate", ci_method = "parametric"))$rho
+  }
+  expect_equal(fit(1e-12), fit(0), tolerance = 1e-4)
+})
+
+test_that("the estimate is less biased than \"nci\" and not negative", {
+  set.seed(8)
+  R <- chol(.5^abs(outer(1:30, 1:30, "-")))
+  r <- replicate(25, {
+    d <- data.frame(x = 1:30, y = drop(rnorm(30) %*% R))
+    vapply(c("estimate", "nci"), function(a) {
+      one(suppressWarnings(L(d, kmax = 3, autocorrelation = a)))$rho
+    }, numeric(1))
+  })
+  expect_true(all(r["estimate", ] >= 0))
+  expect_lt(abs(mean(r["estimate", ]) - .5), abs(mean(r["nci", ]) - .5))
+  # Alternating residuals have a negative correlation, truncated at zero.
+  d <- data.frame(x = 1:30, y = rep(c(-1, 1), 15) + .1 * sin(1:30))
+  expect_equal(one(L(d, kmax = 1, autocorrelation = "estimate"))$rho, 0)
+  expect_lt(one(L(d, kmax = 1, autocorrelation = "nci"))$rho, -.8)
+  expect_message(L(d[1:15, ], kmax = 1, autocorrelation = "estimate"),
+                 "fewer than 24")
+})
+
 test_that("estimated autocorrelation respects the gaps of excluded rows", {
   set.seed(20261121)
   x <- 1:300
   e <- as.numeric(stats::arima.sim(list(ar = .8), n = 300, sd = sqrt(1 - .64)))
   d <- data.frame(x, y = 100 + .001 * x + e)
   ex <- seq(1, 300, by = 2)
-  fit <- function(dd, ...) {
-    one(L(dd, kmax = 0, method = "bic", autocorrelation = "estimate", ...))$S
-  }
-  S1 <- fit(d, exclude = ex)
-  S2 <- fit(d[!d$x %in% ex, ])
   adj <- function(S) S[1, 2] / sqrt(S[1, 1] * S[2, 2])
-  expect_lt(abs(adj(S1) - adj(S2)), .05)
+  for (a in c("estimate", "nci")) {
+    fit <- function(dd, ...) {
+      one(L(dd, kmax = 0, method = "bic", autocorrelation = a, ...))$S
+    }
+    S1 <- fit(d, exclude = ex)
+    S2 <- fit(d[!d$x %in% ex, ])
+    expect_lt(abs(adj(S1) - adj(S2)), .05)
+  }
 })
 
 test_that("the comparability ratio fit does not depend on the units of se", {

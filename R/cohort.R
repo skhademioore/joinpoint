@@ -47,6 +47,25 @@ jp_fit_cohort <- function(d, spec, cohort_index = 1L) {
 
   V <- if (!is.null(spec$vcov)) spec$vcov[d$included, d$included, drop = FALSE]
   pos <- which(d$included)
+  # Best joinpoints of the models with `ks` joinpoints under the error
+  # structure S0 (NULL without an admissible placement).
+  search_all <- function(S0, ks) {
+    g <- if (!spec$continuous) {
+      jp_grid_batch(x, y, S0, cand, cons, max(ks), extra,
+                    engine = ctrl$engine)
+    }
+    lapply(ks, function(k) {
+      tau <- if (k == 0) {
+        numeric(0)
+      } else if (spec$continuous) {
+        jp_continuous_search(x, y, S0, cand, cons, k, extra, NULL,
+                             ctrl$min_obs_end, ctrl$min_obs_between)$tau
+      } else {
+        cand[g$idx[[k + 1L]][1L, ]]
+      }
+      if (length(tau) == k && !anyNA(tau)) tau
+    })
+  }
   # Preliminary fit of the largest model under the error structure S0, by
   # the same (grid or continuous) search as the final fit.
   prelim <- function(S0) {
@@ -65,21 +84,6 @@ jp_fit_cohort <- function(d, spec, cohort_index = 1L) {
     }
     jp_fit_fixed(x, y, S0, tau0, extra)
   }
-  rho <- 0
-  if (!identical(spec$autocorrelation, 0)) {
-    if (length(unique(round(diff(d$x), 8))) > 1L) {
-      warning("Autocorrelated errors assume equally spaced observations.",
-              call. = FALSE)
-    }
-    rho <- spec$autocorrelation
-    if (identical(rho, "estimate")) {
-      S0 <- jp_covariance(inc$v, 0, V, inc$r, log)
-      rho <- jp_estimate_rho(prelim(S0)$wresid,
-                             jp_tiny(jp_whiten_mat(S0), y, x, extra),
-                             gaps = diff(pos))
-    }
-  }
-  S <- jp_covariance(inc$v, rho, V, inc$r, log, pos)
   # Comparability ratio: every old coding observation is multiplied by the
   # same estimated ratio, so its uncertainty adds v = Var(log CR) to every
   # pair of old coding observations (a rank one term; delta method). The
@@ -91,10 +95,17 @@ jp_fit_cohort <- function(d, spec, cohort_index = 1L) {
   # covariance is common to all models in the search and the selection; the
   # standard errors of a model use the scale estimated from its own
   # residuals (jp_unconstrained), as with a covariance known up to scale.
-  if (!is.null(spec$comparability_ratio) && spec$cr_variance > 0 &&
-      identical(spec$cr_covariance, "shared")) {
-    u <- as.numeric(x < jump_at)
-    vl <- spec$cr_variance / spec$comparability_ratio^2
+  shared <- if (!is.null(spec$comparability_ratio) && spec$cr_variance > 0 &&
+                identical(spec$cr_covariance, "shared")) {
+    list(v = spec$cr_variance / spec$comparability_ratio^2,
+         u = as.numeric(x < jump_at))
+  }
+  share <- function(S) {
+    if (is.null(shared)) {
+      return(S)
+    }
+    u <- shared$u
+    vl <- shared$v
     R0 <- if (is.matrix(S)) S else diag(S, length(S))
     R0 <- R0 / mean(diag(R0))
     ft0 <- prelim(S)
@@ -123,7 +134,49 @@ jp_fit_cohort <- function(d, spec, cohort_index = 1L) {
     S <- jp_shared_cov(sc, R0, vl, u)
     attr(S, "known_scale") <- TRUE
     attr(S, "shared") <- list(s = sc, R = R0, v = vl, u = u)
+    S
   }
+  rho <- 0
+  ar <- spec$autocorrelation
+  if (identical(ar, "nci")) {
+    # Lags count observations, as in 0.1.0.
+    if (length(unique(round(diff(d$x), 8))) > 1L) {
+      warning("autocorrelation = \"nci\" counts observations and assumes ",
+              "that they are equally spaced; \"estimate\" uses the elapsed ",
+              "time.", call. = FALSE)
+    }
+    S0 <- jp_covariance(inc$v, 0, V, inc$r, log)
+    rho <- jp_estimate_rho(prelim(S0)$wresid,
+                           jp_tiny(jp_whiten_mat(S0), y, x, extra),
+                           gaps = diff(pos))
+  } else if (!identical(ar, 0)) {
+    pos <- jp_time_pos(d$x)[d$included]
+    if (identical(ar, "estimate")) {
+      if (n < 24L) {
+        msg <- paste("the autocorrelation is estimated from fewer than 24",
+                     "observations and is imprecise; compare fixed values.")
+        message("Cohort ", spec$label, ": ", msg)
+        notes <- c(notes, msg)
+      }
+      rho <- jp_fit_rho(x, y, inc$v, inc$r, log, pos, extra, kmin, kmax,
+                        search_all, share, shared)
+      if (rho > 0.9) {
+        msg <- sprintf(paste("the estimated autocorrelation is %.2f: errors",
+                             "this persistent cannot be told apart from",
+                             "changes of trend, and the results depend on",
+                             "`kmax`."), rho)
+        warning("Cohort ", spec$label, ": ", msg, call. = FALSE)
+        notes <- c(notes, msg)
+      }
+    } else {
+      if (ar < 0 && any(pos != round(pos))) {
+        stop("A negative autocorrelation needs observations at whole ",
+             "multiples of the usual spacing.", call. = FALSE)
+      }
+      rho <- ar
+    }
+  }
+  S <- share(jp_covariance(inc$v, rho, V, inc$r, log, pos))
 
   if (isTRUE(spec$known_variance)) {
     S <- jp_known_variance(S, spec$variance_df)

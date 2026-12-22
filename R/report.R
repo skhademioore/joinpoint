@@ -533,13 +533,13 @@ jp_report_settings <- function(object, fits) {
   if (!is.null(s$autocorrelation) && !identical(s$autocorrelation, 0)) {
     out <- c(out, paste0(
       "The errors were modeled as first order autocorrelated, with ",
-      if (identical(s$autocorrelation, "estimate")) {
+      if (is.character(s$autocorrelation)) {
         "the correlation estimated from the data ("
       } else {
         "the correlation set to "
       },
       paste(unique(format(round(rho, 3))), collapse = ", "),
-      if (identical(s$autocorrelation, "estimate")) ")", "."))
+      if (is.character(s$autocorrelation)) ")", "."))
   }
   if (isTRUE(s$known_variance)) {
     out <- c(out, paste("The variances of the observations were taken as",

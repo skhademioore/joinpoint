@@ -103,6 +103,26 @@
   is charged for the larger number of possible partitions.
 * `jp_cluster(partitions = )` compares groupings chosen by the user by the
   BIC of the clustering and fits the final models to the best one.
+* `autocorrelation = "estimate"` estimates the correlation by restricted
+  maximum likelihood, which allows for the fitted coefficients and
+  joinpoints, given the model selected by the weighted BIC, and is never
+  negative. The estimate of 0.1.0 was far too low, about -0.3 to -0.4 for
+  independent errors with the recommended `kmax`. All fits with
+  `autocorrelation = "estimate"` change: estimates are higher, intervals
+  usually wider and joinpoints often fewer. Coverage is nominal for independent
+  errors. With autocorrelated errors it is better than before but still below
+  nominal, most of all when they are strongly correlated; the help page gives
+  figures. A message is given for series of fewer than 24 observations and a
+  warning for estimates above 0.9. The shared variance of a supplied
+  comparability ratio is part of the likelihood.
+* `autocorrelation = "nci"` keeps the estimate of 0.1.0, the lag one
+  autocorrelation of the residuals of the largest model, the model that the
+  NCI Joinpoint program uses for its estimate according to its help.
+* Autocorrelated errors, with a given or an estimated correlation, follow the
+  elapsed time: errors at `x_i` and `x_j` have the correlation
+  `rho^(|x_i - x_j| / d)`, with `d` the usual spacing. This changes fits of
+  unevenly spaced series, which counted observations (with a warning).
+  Evenly spaced series, also with excluded observations, are not affected.
 
 # joinpoint 0.1.0
 

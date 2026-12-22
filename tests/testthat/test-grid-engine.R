@@ -190,9 +190,11 @@ test_that("every analysis uses the chosen engine", {
   run <- function(engine) {
     ctrl <- jp_control(engine = engine, n_perm = 19, n_resample = 50)
     only(engine, suppressMessages({
-      ar <- joinpoint(d, year, rate, by = "cause", kmax = 1,
-                      autocorrelation = "estimate", ci_method = "empirical",
-                      control = ctrl)
+      # One of the estimates is close to 1, with a warning.
+      ar <- suppressWarnings(joinpoint(
+        d, year, rate, by = "cause", kmax = 1, autocorrelation = "estimate",
+        ci_method = "empirical", control = ctrl
+      ))
       # At least one joinpoint, so that the comparison below searches too.
       pm <- joinpoint(d, year, rate, by = "cause", kmin = 1, kmax = 2,
                       method = "permutation", ci_method = "parametric",

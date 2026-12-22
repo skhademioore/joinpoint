@@ -5,15 +5,28 @@
 # the residual variance scale is estimated from the data, as in weighted
 # least squares.
 
-# AR(1) correlation of observations at positions `pos` of the cohort's time
-# sequence: excluded observations keep their place, so the lag between the
-# observations on either side of an excluded one is two.
+# AR(1) correlation rho^|t_i - t_j| of observations at the times `pos`, in
+# units of the usual spacing (jp_time_pos).
 jp_ar1_corr <- function(n, rho, pos = seq_len(n)) {
   rho^abs(outer(pos, pos, "-"))
 }
 
-# Builds S for the included observations (at positions `pos` of the
-# cohort's time sequence).
+# Times of the observations of a cohort in units of the usual spacing: the
+# median interval between neighboring observations (the lower one of the two
+# middle intervals, so that it is an interval of the data). Excluded
+# observations are part of `x`, so the included ones on either side of an
+# excluded one are two units apart. Whole numbers up to rounding error (dates
+# in decimal years) are made exact.
+jp_time_pos <- function(x) {
+  if (length(x) < 2L) {
+    return(rep(0, length(x)))
+  }
+  pos <- (x - x[1L]) / stats::quantile(diff(x), 0.5, type = 1, names = FALSE)
+  whole <- abs(pos - round(pos)) < 1e-6
+  ifelse(whole, round(pos), pos)
+}
+
+# Builds S for the included observations (at the times `pos`).
 jp_covariance <- function(v, rho = 0, vcov = NULL, r = NULL, log = TRUE,
                           pos = seq_along(v)) {
   n <- length(v)
@@ -117,9 +130,95 @@ jp_unwhiten <- function(U, A) {
   if (is.matrix(U)) backsolve(U, A) else A / U
 }
 
-# Lag one autocorrelation estimated from the residuals of the model with the
-# maximum number of joinpoints fitted under independence (Kim et al. 2000,
-# section 2.3). Residuals are standardized by the heteroscedastic weights
+# Restricted maximum likelihood estimate of the correlation of AR(1) errors
+# at the times `pos` (Cheang and Reinsel 2000), given a joinpoint model. The
+# residuals of a regression are less correlated than its errors, the more so
+# the more parameters are fitted; the restricted likelihood is that of the
+# n - rank(X) contrasts of the responses free of the regression coefficients.
+# Each joinpoint adds its derivative, a step at the joinpoint, to the design,
+# so that its estimation counts as well. The estimate is truncated at zero
+# and at 0.99; without residual variation it is zero.
+#
+# `shared` holds the known variance v of a comparability ratio shared by the
+# old coding observations u: the covariance is then s R(rho) + v u u' with
+# the scale s unknown. Whitened by R(rho), the contrasts have the variance
+# s + b'b along b = sqrt(v) K'u and s in the other directions, and the
+# likelihood is maximized over s for each rho.
+jp_reml_rho <- function(x, y, sd, tau, extra, pos, tol = 0, shared = NULL) {
+  step <- outer(x, tau, function(a, b) (a > b) + (a == b) / 2)
+  X <- cbind(jp_design(x - mean(x), tau - mean(x), extra), step) / sd
+  # Scaled columns: the rank does not depend on the units of x.
+  X <- sweep(X, 2L, pmax(sqrt(colSums(X^2)), .Machine$double.xmin), "/")
+  qx <- qr(X)
+  m <- length(y) - qx$rank
+  if (m < 2L) {
+    return(0)
+  }
+  K <- qr.Q(qx, complete = TRUE)[, -seq_len(qx$rank), drop = FALSE]
+  w <- drop(crossprod(K, y / sd))
+  if (sum(w^2) <= tol) {
+    return(0)
+  }
+  lag <- abs(outer(pos, pos, "-"))
+  b <- if (!is.null(shared)) sqrt(shared$v) * crossprod(K, shared$u / sd)
+  crit <- function(r) {
+    C <- chol(crossprod(K, r^lag %*% K))
+    a <- backsolve(C, w, transpose = TRUE)
+    det <- 2 * sum(log(diag(C)))
+    if (is.null(b)) {
+      return(det + m * log(sum(a^2)))
+    }
+    b <- backsolve(C, b, transpose = TRUE)
+    bb <- sum(b^2)
+    along <- if (bb > 0) sum(a * b)^2 / bb else 0
+    rest <- max(sum(a^2) - along, .Machine$double.xmin)
+    nll <- function(ls) {
+      s <- exp(ls)
+      (m - 1) * ls + rest / s + log(s + bb) + along / (s + bb)
+    }
+    lim <- log(c(rest / m, max(rest / (m - 1), along - bb)))
+    det + stats::optimize(nll, lim, tol = 1e-8)$objective
+  }
+  # The likelihood can have more than one maximum: a grid finds the best.
+  grid <- c(seq(0, 0.95, by = 0.05), 0.99)
+  v <- vapply(grid, crit, numeric(1))
+  i <- which.min(v)
+  best <- stats::optimize(crit, grid[c(max(i - 1L, 1L),
+                                       min(i + 1L, length(grid)))])
+  if (best$objective < v[1L]) best$minimum else 0
+}
+
+# Two step estimate of the autocorrelation. The first value is given the
+# largest model, fitted under independence, whose joinpoints cannot leave a
+# change of trend in the residuals; it is still too small when autocorrelated
+# errors were taken for joinpoints. The models are then fitted and compared
+# by the weighted BIC under this value, and the estimate is repeated given
+# the selected one. `search(S, ks)` returns the best joinpoints for each k,
+# `share(S)` adds the variance `shared` of a comparability ratio to S.
+jp_fit_rho <- function(x, y, v, r, log, pos, extra, kmin, kmax, search,
+                       share = identity, shared = NULL) {
+  S0 <- jp_covariance(v, 0, NULL, r, log)
+  sd <- sqrt(S0)
+  tol <- jp_tiny(1 / sd, y, x, extra)
+  ks <- kmin:kmax
+  tau <- Filter(Negate(is.null), rev(search(share(S0), ks)))
+  if (!length(tau)) {
+    return(0)
+  }
+  rho <- jp_reml_rho(x, y, sd, tau[[1L]], extra, pos, tol, shared)
+  S1 <- share(jp_covariance(v, rho, NULL, r, log, pos))
+  models <- lapply(Filter(Negate(is.null), search(S1, ks)), function(t) {
+    c(list(k = length(t)), jp_fit_fixed(x, y, S1, t, extra))
+  })
+  w <- jp_criteria(x, y, S1, models, "wbic", extra)$wbic
+  jp_reml_rho(x, y, sd, models[[which.min(w)]]$tau, extra, pos, tol,
+              shared)
+}
+
+# `autocorrelation = "nci"`: the lag one autocorrelation of the residuals of
+# the model with the maximum number of joinpoints fitted under independence.
+# The NCI Joinpoint help names this model for its estimate and refers to
+# section 2.3 of Kim et al. (2000). Residuals are standardized by the heteroscedastic weights
 # first. The estimate is truncated to (-0.99, 0.99).
 #
 # With excluded observations the included ones are `gaps` time steps apart

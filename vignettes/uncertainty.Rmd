@@ -100,11 +100,11 @@ shows whether this is plausible:
 plot_residuals(fit_par, type = "acf")
 ```
 
-A first order autocorrelation can be estimated from the residuals of the
-model with the most joinpoints, but Kim et al. (2000) found that the
-correction costs much power to detect joinpoints: a joinpoint and an
-autocorrelated wiggle are hard to tell apart. A sensitivity analysis over
-plausible values is more informative:
+A joinpoint and a slow wiggle of autocorrelated errors are hard to tell apart.
+Ignoring positive autocorrelation gives intervals that are too narrow and too
+many joinpoints; allowing for it costs power to detect joinpoints (Kim et al.
+2000). No single estimate settles this, so a sensitivity analysis over
+plausible values comes first:
 
 ```{r}
 sens <- lapply(c(0, 0.1, 0.2, 0.3), function(r) {
@@ -121,7 +121,44 @@ The joinpoints and the AAPC barely move, and the interval widens slowly
 with the assumed autocorrelation: the conclusions do not hinge on the
 independence assumption.
 
+The autocorrelation can also be estimated. `"estimate"` uses restricted maximum
+likelihood, which allows for the coefficients and joinpoints that were fitted
+to the same data. `"nci"` is the lag one autocorrelation of the residuals of
+the model with the most joinpoints, the model that the NCI Joinpoint program
+uses for its estimate:
+
+```{r}
+est <- lapply(c("estimate", "nci"), function(a) {
+  f <- joinpoint(flu, year, rate, kmax = 3, autocorrelation = a,
+                 ci_method = "parametric")
+  data.frame(method = a, rho = model_selection(f)$selected$rho,
+             joinpoints = toString(joinpoints(f)$estimate),
+             aapc = aapc(f)$estimate, lower = aapc(f)$lower,
+             upper = aapc(f)$upper)
+})
+do.call(rbind, est)
+```
+
+The residuals of a model are less correlated than its errors, because the
+model follows part of them, so the second estimate is too low, often negative
+in short series. The first is closer to the truth but not exact: it varies
+much from sample to sample, and the intervals take it as known. In simulated
+series of 12 to 40 observations with a true correlation of 0.6, 95% intervals
+of the first APC contained the true value in 82 to 90% of the series with
+`"estimate"`, 65 to 78% with `"nci"` and 68 to 85% when the correlation was
+ignored. With independent errors `"estimate"` kept the nominal level and
+`"nci"` did not. With strong autocorrelation or fewer than about 24
+observations, rely on the sensitivity analysis rather than on one estimate.
+
+For unevenly spaced observations the correlation follows the elapsed time:
+errors two years apart have the correlation `rho^2` in a yearly series, whether
+or not there is an observation between them.
+
 ## References
+
+Cheang WK, Reinsel GC (2000). Bias reduction of autoregressive estimates in
+time series regression model through restricted maximum likelihood. *Journal of
+the American Statistical Association* 95:1173-1184.
 
 Kim HJ, Fay MP, Feuer EJ, Midthune DN (2000). Permutation tests for
 joinpoint regression with applications to cancer rates. *Statistics in
