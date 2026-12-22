@@ -115,17 +115,19 @@ jp_glm_search <- function(x, gd, family, cand, cons, k, extra = NULL) {
   ft
 }
 
-# Model object with Wald inference (dispersion `phi`) in the same form as the
-# least squares models. The joinpoints are parameters of the likelihood too:
-# d eta / d tau_j = -delta_j I(x > tau_j). The hinge columns and these steps
-# together span a separate line in every segment, so the block of the
-# inverse information (phi (Z'WZ)^-1 with Z the hinge design and the steps)
-# for the segment intercepts, slopes and common coefficients is that of
-# separate weighted regressions with the weights W of the joint fit. In this
-# form it does not involve delta_j, and stays defined when delta_j is near
-# zero. An observation on a joinpoint, where the derivative does not exist,
-# is left out as in the least squares fits.
-jp_glm_model <- function(ft, x, family, phi, jump = NULL) {
+# Model object with Wald inference (dispersion `phi` on `df` degrees of
+# freedom, Inf when it is fixed) in the same form as the least squares
+# models. All tests and intervals use t and F quantiles with `df`, which are
+# normal and chi-square quantiles when it is infinite. The joinpoints are
+# parameters of the likelihood too: d eta / d tau_j = -delta_j I(x > tau_j).
+# The hinge columns and these steps together span a separate line in every
+# segment, so the block of the inverse information (phi (Z'WZ)^-1 with Z the
+# hinge design and the steps) for the segment intercepts, slopes and common
+# coefficients is that of separate weighted regressions with the weights W of
+# the joint fit. In this form it does not involve delta_j, and stays defined
+# when delta_j is near zero. An observation on a joinpoint, where the
+# derivative does not exist, is left out as in the least squares fits.
+jp_glm_model <- function(ft, x, family, phi, jump = NULL, df = Inf) {
   k <- length(ft$tau)
   tau <- ft$tau
   p <- ncol(ft$X)
@@ -146,7 +148,7 @@ jp_glm_model <- function(ft, x, family, phi, jump = NULL) {
     intercepts = jp_intercepts(ft$coef, tau),
     se_slopes = sqrt(diag(V)[si]), se_intercepts = sqrt(diag(V)[si - 1L]),
     vcov_gp = V, vcov_slopes = V[si, si, drop = FALSE],
-    vcov_ends = list(V = un$vcov_c, ctr = un$ctr), df = Inf,
+    vcov_ends = list(V = un$vcov_c, ctr = un$ctr), df = df,
     sse = ft$deviance, mse = phi, fitted = ft$eta,
     resid = ft$z - ft$eta, wresid = (ft$z - ft$eta) * sqrt(ft$W), n = n, x = x,
     bounds = c(min(x), tau, max(x)), jump = jump,
@@ -196,8 +198,9 @@ jp_glm_models <- function(x, gd, family, cand, cons, kmin, kmax, extra,
   }
   pearson <- if (df > 0) last$pearson / df else NA_real_
   phi <- if (overdispersion) max(1, pearson) else 1
+  # The degrees of freedom are those of the dispersion, for every model.
   models <- lapply(fits, jp_glm_model, x = x, family = family, phi = phi,
-                   jump = jump)
+                   jump = jump, df = if (overdispersion) df else Inf)
   names(models) <- ks
   attr(models, "pearson") <- pearson
   models

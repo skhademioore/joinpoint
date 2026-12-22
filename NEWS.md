@@ -24,6 +24,19 @@
   joinpoints and least squares fits do not change. A segment with fewer than
   two observations beside its joinpoints has no interval, as in least
   squares fits.
+* Poisson and binomial fits with an estimated dispersion
+  (`overdispersion = TRUE`) use t instead of normal quantiles for all tests
+  and intervals (APC, AAPC, intercepts, slope changes, covariate and jump
+  coefficients) and an F instead of a chi-square quantile for the profile
+  deviance intervals of the joinpoints, as is usual for quasi-likelihood. The
+  degrees of freedom are those of the dispersion: observations less all
+  parameters, joinpoints included, of the largest model fitted. **This
+  affects every fit with `overdispersion = TRUE`, also without joinpoints:**
+  intervals become wider and p values larger, most of all in short series and
+  with a large `kmax`. In simulations with 12 to 40 observations and a
+  dispersion of 3 or 10, 95% intervals covered 93% on average before and 95%
+  now. Fits with the dispersion fixed at 1, the default, estimates and the
+  selected number of joinpoints do not change.
 * `std_populations` gains the Canadian 2011 standard, the World Health
   Organization world standard (2000 to 2025), the European standard (EU-27
   plus EFTA 2011 to 2030) and the 2000 United States standard million, each

@@ -21,7 +21,9 @@ general changepoint parameterization: segment intercepts, segment slopes,
 slope changes and any jump and covariate coefficients, with standard
 errors from the unconstrained fit, test statistics and p values. For
 Poisson and binomial fits they are Wald standard errors from the
-information of all parameters, the estimated joinpoints included.
+information of all parameters, the estimated joinpoints included. Their
+\code{df} is infinite (normal tests) with the dispersion fixed at 1, and the
+degrees of freedom of the dispersion (t tests) when it is estimated.
 }
 \examples{
 tb <- subset(us_mortality, cause == "Tuberculosis")
