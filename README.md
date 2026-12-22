@@ -6,8 +6,8 @@
 [![pkgdown](https://github.com/skhademioore/joinpoint/actions/workflows/pkgdown.yaml/badge.svg)](https://skhademioore.github.io/joinpoint/)
 [![Lifecycle: experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](https://lifecycle.r-lib.org/articles/stages.html#experimental)
 [![License: GPL (>= 3)](https://img.shields.io/badge/License-GPL%20(%3E%3D%203)-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
-<!-- Badges to enable later (uncomment each):
 [![R-universe](https://skhademioore.r-universe.dev/joinpoint/badges/version)](https://skhademioore.r-universe.dev/joinpoint)
+<!-- Badges to enable later (uncomment each):
 [![DOI](https://zenodo.org/badge/1425996950.svg)](https://zenodo.org/badge/latestdoi/1425996950)
 [![Archived on Software Heritage](https://archive.softwareheritage.org/badge/origin/https://github.com/skhademioore/joinpoint/)](https://archive.softwareheritage.org/browse/origin/?origin_url=https://github.com/skhademioore/joinpoint)
 -->
@@ -34,13 +34,32 @@ website: <https://skhademioore.github.io/joinpoint/>.
 
 ## Installation
 
+Install the released version from [CRAN](https://CRAN.R-project.org/package=joinpoint):
+
 ```r
-# Development version
+install.packages("joinpoint")
+```
+
+or from [R-universe](https://skhademioore.r-universe.dev/joinpoint), which
+builds the main branch of the repository:
+
+```r
+install.packages(
+  "joinpoint",
+  repos = c("https://skhademioore.r-universe.dev", "https://cloud.r-project.org")
+)
+```
+
+On Windows and macOS both provide binary packages, which need no compiler.
+
+The development version is on GitHub:
+
+```r
 # install.packages("remotes")
 remotes::install_github("skhademioore/joinpoint")
 ```
 
-The grid search is compiled C++ (through Rcpp), so installing from source
+Installing from source, as from GitHub, compiles the C++ grid search and
 needs a C++ toolchain:
 
 - **macOS**: Xcode Command Line Tools (`xcode-select --install`)
@@ -100,8 +119,11 @@ jp_report(fit, "report.qmd")               # Quarto report (also .Rmd, .html, .d
 | Interactive graphics with tooltips, linked highlighting and zoom | `jp_interactive()`, `interactive = TRUE` | |
 | Tables, figures and reports for Word, LaTeX, PDF, HTML, R Markdown and Quarto | `jp_save()`, `jp_report()` | |
 
-Not covered: Bayesian joinpoint models and joinpoint models for survival or
-complex survey data.
+Rates already estimated from a complex survey can be analyzed with their
+standard errors (`se = `) or covariance matrix (`vcov = `).
+
+Not covered: Bayesian joinpoint models, joinpoint models for survival data,
+and the analysis of raw survey microdata (weights, strata and clusters).
 
 The grid search is written in C++ and evaluates each candidate model from
 cross products only, so permutation tests and empirical quantile

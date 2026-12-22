@@ -47,6 +47,8 @@
   segments per observation or for new data. `tidy()` also takes the results
   of `jp_compare()` and `jp_cluster()`. The methods are available once
   generics or broom is loaded; neither is required.
+* The README describes installation from CRAN, R-universe and GitHub, and the
+  use of rates estimated from a survey.
 
 # joinpoint 0.1.0
 
