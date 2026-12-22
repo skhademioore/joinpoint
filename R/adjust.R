@@ -68,7 +68,7 @@ age_adjust <- function(data, x, count, population, age, standard, by = NULL,
       keys[i[1L], , drop = FALSE],
       rate = rate_per * sum(w * dl[i] * cnt[i] / pop[i]),
       se = rate_per * sqrt(sum(w^2 * dl[i]^2 * cnt[i] / pop[i]^2)),
-      count = sum(cnt[i]), population = sum(pop[i])
+      count = sum(cnt[i]), population = sum(pop[i]), check.names = FALSE
     )
   })
   out <- do.call(rbind, out)
