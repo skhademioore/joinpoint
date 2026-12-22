@@ -179,12 +179,23 @@ test_that("limits are never named 95% limits at another level", {
   expect_gt(length(jp_export(at(alpha_apc = 0.1), dir)), 0L)
 })
 
+test_that("a response calculated from counts is named observed", {
+  dir <- temp_dir()
+  s <- subset(d, cause == "Stroke")
+  s$deaths <- round(s$rate * s$population / 1e5)
+  f <- joinpoint(s, year, count = deaths, population = population, kmax = 0,
+                 ci_method = "parametric")
+  p <- jp_export(f, dir, layout = "nci")
+  expect_equal(names(read_nci(p[1L]))[1:4],
+               c("year", "observed", "Model", "Standard Error"))
+})
+
 test_that("an Excel workbook has one sheet per table", {
   skip_if_not_installed("writexl")
   dir <- temp_dir()
   for (layout in c("joinpoint", "nci")) {
     p <- jp_export(fit, dir, prefix = "book", layout = layout, format = "xlsx")
-    expect_equal(basename(p), if (layout == "nci") "book.Export.xlsx" else {
+    expect_equal(basename(p), if (layout == "nci") "book.nci.xlsx" else {
       "book.xlsx"
     })
     out <- file.path(dir, layout)
@@ -192,7 +203,10 @@ test_that("an Excel workbook has one sheet per table", {
     book <- paste(readLines(file.path(out, "xl/workbook.xml"), warn = FALSE),
                   collapse = "")
     sheets <- regmatches(book, gregexpr("<sheet name=\"[^\"]*\"", book))[[1L]]
-    expect_true(any(grepl("Model.Estimates", sheets, fixed = TRUE)))
-    expect_gte(length(sheets), 6L)
+    # Both layouts name their sheets like the tables of the package.
+    for (s in c("Data", "APCs", "AAPCs", "Model.Estimates",
+                "Model.Selection", "Final.Selected.Model")) {
+      expect_true(paste0("<sheet name=\"", s, "\"") %in% sheets)
+    }
   }
 })

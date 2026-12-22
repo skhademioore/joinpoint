@@ -55,8 +55,11 @@
 #' * Numbers have up to 15 significant digits unless `digits` is given; the
 #'   software writes the decimals chosen for its display.
 #'
-#' * A response calculated from counts and populations is named by this
-#'   package, for example `Crude Rate`.
+#' * A response calculated from counts and populations is named `observed`,
+#'   as in [as.data.frame.joinpoint()].
+#' * A workbook (`format = "xlsx"`) has the same columns, but its name,
+#'   `<prefix>.nci.xlsx`, and the names of its sheets are those of this
+#'   package, since no public source shows them.
 #'
 #' The columns `APC 95% LCL`, `Joinpoint 95% LCL` and their upper limits name
 #' their level, and no published file shows them for another one. Fits with
@@ -188,7 +191,13 @@ jp_export <- function(object, dir, prefix = "joinpoint",
                            object$settings$x)
   }
   if (format == "xlsx") {
-    path <- file.path(dir, paste0(stem, ".xlsx"))
+    path <- file.path(dir, paste0(prefix, if (layout == "nci") ".nci",
+                                  ".xlsx"))
+    # No public source shows the sheet names of the NCI software: the sheets
+    # are named like the tables of this package.
+    own <- c(APC = "APCs", AAPC = "AAPCs")
+    at <- names(tables) %in% names(own)
+    names(tables)[at] <- own[names(tables)[at]]
     writexl::write_xlsx(tables[!empty], path)
     return(invisible(path))
   }

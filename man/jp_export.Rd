@@ -124,8 +124,11 @@ name of \code{\link[=aapc]{aapc()}}.
 \item Statistics that empirical quantile intervals do not have are missing.
 \item Numbers have up to 15 significant digits unless \code{digits} is given; the
 software writes the decimals chosen for its display.
-\item A response calculated from counts and populations is named by this
-package, for example \verb{Crude Rate}.
+\item A response calculated from counts and populations is named \code{observed},
+as in \code{\link[=as.data.frame.joinpoint]{as.data.frame.joinpoint()}}.
+\item A workbook (\code{format = "xlsx"}) has the same columns, but its name,
+\verb{<prefix>.nci.xlsx}, and the names of its sheets are those of this
+package, since no public source shows them.
 }
 
 The columns \verb{APC 95\% LCL}, \verb{Joinpoint 95\% LCL} and their upper limits name

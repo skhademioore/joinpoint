@@ -109,12 +109,9 @@ jp_nci_data <- function(f, m, s, flags, num) {
   seg <- findInterval(d$x, m$tau, left.open = TRUE) + 1L
   out <- data.frame(d$x, d$r, f$fitted[[as.character(m$k)]],
                     if (s$variance == "se") d$se else NA_real_)
-  # A response calculated from counts has no column in the user's data.
-  names(out) <- c(s$x, s$y %||% switch(s$type, crude_rate = "Crude Rate",
-                                       proportion = "Proportion",
-                                       percent = "Percent", count = "Count",
-                                       "Value"),
-                  "Model", "Standard Error")
+  # A response calculated from counts has no column in the user's data; it
+  # has the name that as.data.frame() gives it.
+  names(out) <- c(s$x, s$y %||% "observed", "Model", "Standard Error")
   if ("joinpoint" %in% flags) {
     out$Flag <- ifelse(is.na(at), NA, paste("Joinpoint", at))
   }
