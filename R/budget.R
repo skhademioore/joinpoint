@@ -15,15 +15,24 @@ jp_grid_seconds <- function(nodes, simulated = 0) {
 # (one value per k from 0 to the depth of `cnt`, see jp_node_counts()). Tests
 # are counted at their longest: every null hypothesis is rejected and no
 # simulation stops early.
+#
+# Each limit of a parametric joinpoint interval is located by about 7 to 10
+# searches for the other joinpoints (jp_tau_limits()). The two limits of all j
+# joinpoints of a model together visit up to about 20 times the placements of
+# j - 1 joinpoints.
 jp_budget_seconds <- function(cnt, n, spec, ctrl) {
   nodes <- c(1, 1 + cumsum(cnt$nodes))
   models <- c(1, cnt$models)
+  # Empirical intervals of the final model leave parametric ones for the rest.
+  limits <- !identical(ctrl$tau_limits, "nci") &&
+    (spec$ci_method != "empirical" || ctrl$eq_final_only)
   vapply(seq_along(nodes) - 1L, function(k) {
     tests <- max(0, k - spec$kmin)
+    located <- if (limits && k > 0) seq(max(1, min(spec$kmin, k)), k)
     if (spec$family != "gaussian") {
       # Every model is an iterative fit to n observations; a test fits all
       # models of both of its hypotheses to each simulated series.
-      fits <- sum(models[0:k + 1L])
+      fits <- sum(models[0:k + 1L]) + 20 * sum(models[located])
       if (spec$method == "lrt" && tests > 0) {
         null <- seq(spec$kmin, k - 1)
         fits <- fits + ctrl$n_perm * (sum(models[null + 1L]) +
@@ -38,9 +47,9 @@ jp_budget_seconds <- function(cnt, n, spec, ctrl) {
     j <- if (ctrl$eq_final_only) k else seq(min(spec$kmin, k), k)
     eq <- (spec$ci_method == "empirical") * ctrl$n_resample *
       sum(nodes[j + 1L])
-    jp_grid_seconds(nodes[k + 1L],
-                    (spec$method == "permutation") * ctrl$n_perm * tests) +
-      eq * 2e-9
+    perm <- (spec$method == "permutation") * ctrl$n_perm * tests
+    jp_grid_seconds(nodes[k + 1L], perm) + eq * 2e-9 +
+      jp_grid_seconds(20 * sum(nodes[located]))
   }, numeric(1))
 }
 

@@ -12,7 +12,7 @@ budget_counts <- function(n, k) {
 
 test_that("the estimate counts every search of an analysis", {
   cnt <- budget_counts(20, 3)
-  ctrl <- jp_control(n_perm = 1000, n_resample = 500)
+  ctrl <- jp_control(n_perm = 1000, n_resample = 500, tau_limits = "nci")
   secs <- function(..., control = ctrl) {
     joinpoint:::jp_budget_seconds(cnt, 20, budget_spec(...), control)
   }
@@ -33,6 +33,13 @@ test_that("the estimate counts every search of an analysis", {
   fits <- sum(models[1:3]) + 1000 * (sum(models[1:2]) + 2 * models[3])
   expect_equal(lrt[3] / one[3], fits / sum(models[1:3]))
   expect_true(all(diff(secs(continuous = TRUE)) > 0))
+  # Interval limits between the observations: searches with one joinpoint less.
+  between <- jp_control(n_perm = 1000, n_resample = 500)
+  expect_equal(secs(ci_method = "parametric", control = between)[4],
+               (nodes[4] + 20 * sum(nodes[1:3])) * 4e-8)
+  expect_equal(secs(family = "poisson", ci_method = "parametric",
+                    control = between)[3] / one[3],
+               1 + 20 * sum(models[1:2]) / sum(models[1:3]))
 })
 
 test_that("the default search of a long series keeps up to 4 joinpoints", {
