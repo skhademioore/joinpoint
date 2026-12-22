@@ -3,9 +3,9 @@ name: R-CMD-check
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'pre-release/**']
   pull_request:
-    branches: [main]
+    branches: [main, 'pre-release/**']
   workflow_dispatch:
 
 permissions:

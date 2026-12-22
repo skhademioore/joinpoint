@@ -2,10 +2,12 @@
 name: pkgdown
 
 on:
+  # Pushes deploy the public site, so they stay limited to main; pull requests
+  # only build it.
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, 'pre-release/**']
   release:
     types: [published]
   workflow_dispatch:
