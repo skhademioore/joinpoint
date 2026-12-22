@@ -105,6 +105,9 @@ complex survey data.
 The grid search is written in C++ and evaluates each candidate model from
 cross products only, so permutation tests and empirical quantile
 resampling over thousands of data sets run in seconds.
+`jp_control(engine = "R")` runs the same search in R code instead. It is
+slower, and is there as a readable reference to check the compiled search
+against; the package still needs its compiled code.
 
 ## Key functions
 

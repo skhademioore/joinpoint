@@ -1,5 +1,15 @@
 # joinpoint (development version)
 
+* `jp_control(engine = "R")` runs the grid search of least squares fits in R
+  code instead of the compiled search, which stays the default. It examines
+  the same placements under the same rules and gives the same fits up to
+  rounding, but is slower (roughly 5 to 20 times); it is a readable
+  reference to check the compiled search against. The time budget
+  recommends the same maximum number of joinpoints for both engines.
+* The grid search accepts a maximum number of joinpoints above the number
+  of candidates also when a nearly exact fit is searched again from the
+  residual vectors.
+
 # joinpoint 0.1.0
 
 ## Models

@@ -27,7 +27,8 @@ jp_control(
   dds_cutoffs = c(10, 200),
   infeasible = c("reduce", "recommended", "skip"),
   tau_interval = c("lerman", "literal"),
-  time_budget = 60
+  time_budget = 60,
+  engine = c("compiled", "R")
 )
 }
 \arguments{
@@ -114,7 +115,20 @@ the exhaustive search when \code{kmax} is left to its recommended value. The
 recommended maximum is lowered, with a message, when the search (with
 its permutation tests or resamples) would take longer; the budget is an
 estimate, not a deadline, and \code{Inf} removes it. An explicit \code{kmax} is
-always honored.}
+always honored. The estimate is the same for both \code{engine}s, so that
+they fit the same models; the \code{"R"} engine takes longer.}
+
+\item{engine}{Implementation of the grid search of least squares fits:
+\code{"compiled"} (default, C++) or \code{"R"}. Both examine the same placements
+with the same rules and give the same fits up to rounding, which can
+also decide between placements that fit equally well. The R engine is
+a separately written, readable reference to check the compiled search
+against, not a faster or more accurate choice: it is roughly 5 to 10
+times slower for a single series and 10 to 20 times slower for the
+simulated series of permutation tests and empirical quantile intervals.
+The package needs its compiled code with either engine. Continuous
+joinpoints and the Poisson and logistic models have their own searches,
+which this option does not affect.}
 }
 \value{
 A list of class \code{jp_control}.

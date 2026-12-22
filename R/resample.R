@@ -1,8 +1,8 @@
 # Permutation tests and empirical quantile resampling.
 
-# Runs the compiled grid search over the columns of Y in chunks.
+# Runs the grid search over the columns of Y in chunks.
 jp_grid_batch <- function(x, Y, S, cand, cons, kmax, extra = NULL,
-                          chunk = 512L) {
+                          chunk = 512L, engine = "compiled") {
   W <- jp_weights(S)
   Y <- as.matrix(Y)
   nd <- ncol(Y)
@@ -11,8 +11,8 @@ jp_grid_batch <- function(x, Y, S, cand, cons, kmax, extra = NULL,
   for (s in seq(1L, nd, by = chunk)) {
     cols <- s:min(nd, s + chunk - 1L)
     r <- jp_grid_search(x, Y[, cols, drop = FALSE], W, cand, cons, kmax,
-                        extra)
-    # The compiled search lowers kmax to the number of candidates.
+                        extra, engine = engine)
+    # The search lowers kmax to the number of candidates.
     kk <- ncol(r$sse) - 1L
     sse[cols, seq_len(kk + 1L)] <- r$sse
     for (k in seq_len(kk)) idx[[k + 1L]][cols, ] <- r$idx[[k + 1L]]
@@ -44,7 +44,7 @@ jp_with_seed <- function(seed, expr) {
 # with a = MIN and b = MAX.
 jp_permutation_select <- function(x, S, models, cand, cons, kmin, kmax,
                                   alpha, n_perm, extra = NULL,
-                                  n_exceed = NULL) {
+                                  n_exceed = NULL, engine = "compiled") {
   ks <- vapply(models, `[[`, numeric(1), "k")
   U <- jp_whiten_mat(S)
   tol <- jp_tiny(U, models[[1L]]$fitted + models[[1L]]$resid, x, extra)
@@ -60,7 +60,7 @@ jp_permutation_select <- function(x, S, models, cand, cons, kmin, kmax,
       E <- vapply(seq_len(nb), function(i) ew[sample.int(length(ew))],
                   numeric(length(ew)))
       g <- jp_grid_batch(x, m0$fitted + jp_unwhiten(U, E), S, cand, cons, b,
-                         extra)
+                         extra, engine = engine)
       jp_ratio(g$sse[, a + 1L], g$sse[, b + 1L], tol)
     }, n_perm, n_exceed, batch = if (is.null(n_exceed)) 512L else 32L)
     lev <- alpha / (kmax - a)
@@ -220,14 +220,15 @@ jp_refit_many <- function(x, Y, S, taus, k, extra = NULL) {
 }
 
 # Empirical quantile resampling for a fitted model.
-jp_eq_resample <- function(x, S, model, cand, cons, n_res, extra = NULL) {
+jp_eq_resample <- function(x, S, model, cand, cons, n_res, extra = NULL,
+                           engine = "compiled") {
   U <- jp_whiten_mat(S)
   k <- model$k
   ew <- drop(jp_apply_whiten(U, model$resid))
   E <- jp_eq_residuals(ew, n_res)
   Ystar <- model$fitted + jp_unwhiten(U, E)
   if (k > 0) {
-    g <- jp_grid_batch(x, Ystar, S, cand, cons, k, extra)
+    g <- jp_grid_batch(x, Ystar, S, cand, cons, k, extra, engine = engine)
     taus <- matrix(cand[g$idx[[k + 1L]]], n_res, k)
   } else {
     taus <- matrix(numeric(0), n_res, 0)

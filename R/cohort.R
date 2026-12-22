@@ -56,7 +56,8 @@ jp_fit_cohort <- function(d, spec, cohort_index = 1L) {
         jp_continuous_search(x, y, S0, cand, cons, k, extra, NULL,
                              ctrl$min_obs_end, ctrl$min_obs_between)$tau
       } else {
-        g0 <- jp_grid_batch(x, y, S0, cand, cons, k, extra)
+        g0 <- jp_grid_batch(x, y, S0, cand, cons, k, extra,
+                            engine = ctrl$engine)
         cand[g0$idx[[k + 1L]][1L, ]]
       }
       if (length(tau0) == k && !anyNA(tau0)) break
@@ -138,7 +139,7 @@ jp_fit_cohort <- function(d, spec, cohort_index = 1L) {
   } else {
     g <- if (!spec$continuous) {
       jp_grid_search(x, y, jp_weights(S), cand, cons, kmax, extra,
-                     profile = TRUE)
+                     profile = TRUE, engine = ctrl$engine)
     }
     fit_k <- function(k) {
       if (spec$continuous) {
@@ -214,7 +215,7 @@ jp_fit_cohort <- function(d, spec, cohort_index = 1L) {
       seed <- jp_cohort_seed(ctrl$perm_seed, cohort_index, ctrl$seed_mode)
       perm <- jp_with_seed(seed, jp_permutation_select(
         x, S, models, cand, cons, kmin, kmax, ctrl$alpha, ctrl$n_perm, extra,
-        ctrl$n_exceed
+        ctrl$n_exceed, ctrl$engine
       ))
       perm$k
     },
@@ -255,7 +256,8 @@ jp_fit_cohort <- function(d, spec, cohort_index = 1L) {
     eq <- NULL
     if (m$k %in% eq_for && jp_resid_df(m) > 0) {
       eq <- jp_with_seed(eq_seed, jp_eq_resample(x, S, m, cand, cons,
-                                                 ctrl$n_resample, extra))
+                                                 ctrl$n_resample, extra,
+                                                 ctrl$engine))
     }
     method_i <- if (is.null(eq)) "parametric" else "empirical"
     m$ci_method <- method_i
@@ -330,6 +332,9 @@ jp_kmax <- function(spec, ctrl, cons, n, n_extra = 0) {
   }
   if (is.null(spec$kmax)) {
     kmax <- min(rec, feasible)
+    # The estimate is the same for both engines, so that the engine never
+    # changes the models compared; the R engine takes longer for the same
+    # search (see jp_control()).
     # Seconds per node of the compiled search (single response, and per
     # response in the batched searches of resampling and permutation), and
     # per model fitted by the likelihood and continuous searches (growing
