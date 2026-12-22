@@ -356,10 +356,11 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
 #'   The known term is not rescaled. Standard errors use the `s` estimated in
 #'   the same way from the model they belong to, so a very small `cr_variance`
 #'   gives the results of `cr_variance = 0`. An exact fit (no residual
-#'   variance) makes it degenerate and is refused. `"nci"`: as the NCI
-#'   Joinpoint program, the variance of each adjusted old coding rate
-#'   becomes `CR^2 Var(r) + r^2 cr_variance + Var(r) cr_variance`, the
-#'   variance of a product of independent variables (Goodman 1960),
+#'   variance) makes it degenerate and is refused. `"nci"`: as documented for
+#'   the [NCI Joinpoint
+#'   program](https://surveillance.cancer.gov/help/joinpoint/setting-parameters/advanced-analysis-tools-tab/jump-model-comparability-ratio),
+#'   the standard error of each adjusted old coding rate comes from the delta
+#'   method, here with the variance `CR^2 Var(r) + r^2 cr_variance`,
 #'   independently for each observation, and `cr_variance` is not used with
 #'   constant variance.
 #' @param known_variance For estimates whose standard errors (`se`) or
@@ -451,9 +452,6 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
 #' Czajkowski M, Gill R, Rempala G (2008). Model selection in logistic
 #' joinpoint regression with applications to analyzing cohort mortality
 #' patterns. Statistics in Medicine 27:1508-1526.
-#'
-#' Goodman LA (1960). On the exact variance of products. Journal of the
-#' American Statistical Association 55:708-713.
 #'
 #' Cheang WK, Reinsel GC (2000). Bias reduction of autoregressive estimates in
 #' time series regression model through restricted maximum likelihood. Journal
@@ -782,9 +780,8 @@ jp_apply_cr <- function(d, last_old, cr, cr_var, variance, log) {
   if (variance != "constant" && cr_var > 0) {
     v_orig <- if (log) d$v * d$r^2 else d$v
     v_adj <- v_orig
-    # Variance of a product of independent variables (Goodman 1960).
-    v_adj[pre] <- cr^2 * v_orig[pre] + d$r[pre]^2 * cr_var +
-      v_orig[pre] * cr_var
+    # Delta method for the product of the rate and the ratio.
+    v_adj[pre] <- cr^2 * v_orig[pre] + d$r[pre]^2 * cr_var
     d$v <- if (log) v_adj / r_adj^2 else v_adj
   }
   d$y <- if (log) {

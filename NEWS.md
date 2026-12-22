@@ -85,10 +85,6 @@
 * `jump_estimates()` has a new column `confounded`, and `joinpoint()` warns,
   when a joinpoint cannot be told apart from the coding change, so that the
   estimated ratio depends on where the joinpoint is placed.
-* `cr_covariance = "nci"` uses the variance of a product of independent
-  variables (Goodman 1960), which adds `Var(r) cr_variance` to the variance of
-  each adjusted rate. Fits with standard errors and `cr_variance > 0` change
-  very slightly.
 * `jump_estimates()` tests a supplied comparability ratio against 1 and gives
   its confidence interval; it returned `NULL` for these models before.
 * `jp_survey()` turns the yearly estimates of `survey::svyby()` (means,
