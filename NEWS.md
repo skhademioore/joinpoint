@@ -41,6 +41,12 @@
   0.1.0 for the same seed. A warning is given when a series is too short for
   the permutation within time points to reach `alpha`. The help page
   describes when each scheme is preferable.
+* `tidy()`, `glance()` and `augment()` methods for joinpoint fits, with the
+  column names of broom: segment APCs, AAPCs, joinpoints or coefficients,
+  one row of model statistics per series, and fitted values, residuals and
+  segments per observation or for new data. `tidy()` also takes the results
+  of `jp_compare()` and `jp_cluster()`. The methods are available once
+  generics or broom is loaded; neither is required.
 
 # joinpoint 0.1.0
 

@@ -119,6 +119,7 @@ against; the package still needs its compiled code.
 | `model_selection()`, `model_estimates()`, `jump_estimates()` | Selection statistics and tests, coefficients, jump and comparability ratio |
 | `jp_table()` | Publication table of trends |
 | `coef()`, `vcov()`, `fitted()`, `residuals()`, `predict()`, `as.data.frame()` | Standard model methods |
+| `tidy()`, `glance()`, `augment()` | Results as data frames with the column names of broom (methods for the generics package) |
 | `jp_compare()` | Pairwise tests of parallelism and coincidence, AAPC comparisons |
 | `jp_cluster()`, `age_adjust()` | Clustering of contiguous age groups; direct age adjustment |
 | `jp_save()`, `jp_report()` | Tables, figures and complete reports in document formats |
