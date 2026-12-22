@@ -63,8 +63,10 @@ jp_light_select <- function(x, y, S, models, method, ctrl, cand, cons,
 #'
 #' The p values of the AAPC comparisons are not adjusted. The t test keeps
 #' its level approximately when the change of slope is clear; with weak
-#' changes it rejects true equality more often than the nominal level (up to
-#' about twice as often in simulations). By default the AAPCs are compared
+#' changes, or when the number of joinpoints is misjudged, it rejects true
+#' equality too often: at the 5% level, in up to 11% of simulated samples
+#' with the number of joinpoints known and up to 15% with it selected. By
+#' default the AAPCs are compared
 #' only after the first test has rejected; the error rate of the comparison
 #' after that step has not been established. `aapc_pairs = "all"` avoids it.
 #'
