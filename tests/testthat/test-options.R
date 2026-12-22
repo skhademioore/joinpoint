@@ -36,9 +36,12 @@ test_that("error structures are applied", {
   fit <- joinpoint(pi, year, count = deaths, population = population,
                    variance = "poisson", kmax = 2, ci_method = "parametric")
   expect_equal(fit$settings$variance, "poisson")
-  fit_ar <- joinpoint(d, year, rate, kmax = 2, autocorrelation = "estimate",
-                      ci_method = "parametric")
+  # This long series has slow swings that two joinpoints cannot follow.
+  expect_warning(
+    fit_ar <- joinpoint(d, year, rate, kmax = 2, autocorrelation = "estimate",
+                        ci_method = "parametric"), "persistent")
   expect_true(abs(fit_ar$fits[[1]]$rho) < 1)
+  expect_error(joinpoint(d, year, rate, autocorrelation = "ar1"), "nci")
   fit_rho <- joinpoint(d, year, rate, kmax = 2, autocorrelation = 0.3,
                        ci_method = "parametric")
   expect_true(is.matrix(fit_rho$fits[[1]]$S))
