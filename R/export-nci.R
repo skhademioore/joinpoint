@@ -15,6 +15,17 @@ jp_nci_tables <- function(object, model, flags, num) {
          "tables have no columns for likelihood fits or covariates.",
          call. = FALSE)
   }
+  # The level is part of the column names "APC 95% LCL" and "Joinpoint 95%
+  # LCL", and no public source shows them for another level.
+  level <- c(alpha_apc = s$control$alpha_apc,
+             alpha_joinpoint = s$control$alpha_joinpoint)
+  other <- names(level)[abs(level - 0.05) > 1e-8]
+  if (length(other)) {
+    stop("The NCI layout names its intervals of APCs and joinpoints 95% ",
+         "limits, which is wrong for this fit: ",
+         paste(other, "=", level[other], collapse = ", "),
+         ". Fit with 0.05, or use layout = \"joinpoint\".", call. = FALSE)
+  }
   per_model <- function(fun) {
     jp_collect(object, function(f, m) {
       ms <- if (is.null(m)) f$models else list(m)

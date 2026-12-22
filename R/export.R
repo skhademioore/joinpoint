@@ -53,6 +53,13 @@
 #' * Numbers have up to 15 significant digits unless `digits` is given; the
 #'   software writes the decimals chosen for its display.
 #'
+#' * A response calculated from counts and populations is named by this
+#'   package, for example `Crude Rate`.
+#'
+#' The columns `APC 95% LCL`, `Joinpoint 95% LCL` and their upper limits name
+#' their level, and no published file shows them for another one. Fits with
+#' `alpha_apc` or `alpha_joinpoint` other than 0.05 are therefore refused.
+#'
 #' Results without a published example of their columns are left out, with a
 #' message: the data dependent selection, the minimum difference worth
 #' detecting, comparisons, clustering and the run summary, all of which the

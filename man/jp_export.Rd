@@ -122,7 +122,13 @@ name of \code{\link[=aapc]{aapc()}}.
 \item Statistics that empirical quantile intervals do not have are missing.
 \item Numbers have up to 15 significant digits unless \code{digits} is given; the
 software writes the decimals chosen for its display.
+\item A response calculated from counts and populations is named by this
+package, for example \verb{Crude Rate}.
 }
+
+The columns \verb{APC 95\% LCL}, \verb{Joinpoint 95\% LCL} and their upper limits name
+their level, and no published file shows them for another one. Fits with
+\code{alpha_apc} or \code{alpha_joinpoint} other than 0.05 are therefore refused.
 
 Results without a published example of their columns are left out, with a
 message: the data dependent selection, the minimum difference worth

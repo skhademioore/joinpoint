@@ -152,6 +152,30 @@ test_that("results without a known NCI layout are named or refused", {
   expect_error(jp_export(g, dir, layout = "nci"), "least squares")
 })
 
+test_that("limits are never named 95% limits at another level", {
+  dir <- temp_dir()
+  s <- subset(d, cause == "Stroke")
+  at <- function(...) {
+    joinpoint(s, year, rate, kmax = 1, ci_method = "parametric",
+              control = jp_control(...))
+  }
+  for (format in c("txt", "xlsx")) {
+    if (format == "xlsx") skip_if_not_installed("writexl")
+    expect_error(jp_export(at(alpha_apc = 0.1), dir, layout = "nci",
+                           format = format), "alpha_apc = 0.1", fixed = TRUE)
+    expect_error(jp_export(at(alpha_joinpoint = 0.01), dir, layout = "nci",
+                           format = format), "alpha_joinpoint = 0.01",
+                 fixed = TRUE)
+  }
+  expect_length(list.files(dir), 0L)
+  # Columns of the other intervals do not name a level, and the default
+  # layout takes every level.
+  f <- at(alpha_aapc = 0.1, alpha_jump = 0.1)
+  p <- jp_export(f, dir, layout = "nci")
+  expect_equal(read_nci(p[3L])[["AAPC C.I. Low"]], aapc(f, "all")$lower)
+  expect_gt(length(jp_export(at(alpha_apc = 0.1), dir)), 0L)
+})
+
 test_that("an Excel workbook has one sheet per table", {
   skip_if_not_installed("writexl")
   dir <- temp_dir()
