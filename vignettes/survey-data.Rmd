@@ -19,7 +19,8 @@ estimates and their standard errors, and `joinpoint()` finds the trend in
 them. Three questions decide whether the result can be trusted: are the
 yearly estimates correlated, how well is that correlation known, and do the
 standard errors contain all the variation there is? This vignette answers
-them on a small simulated labor force survey.
+them on a small simulated labor force survey, and then turns to missing
+answers.
 
 ```{r}
 library(joinpoint)
@@ -202,6 +203,92 @@ cbind(slopes[c("start", "end")],
 For a rare outcome this is close to the APC. For a common one it is larger,
 and it must be reported as a change of the odds.
 
+## Missing answers: multiple imputation
+
+Some people do not answer. If their answers are imputed several times, for
+example with the mice package, each completed data set gives its own yearly
+estimates. `jp_pool()` combines them by Rubin's rules, year by year on the
+scale of the model, and adds the uncertainty of the imputation to the
+standard errors. One model is then fitted to the pooled series.
+
+In our survey, let men and people in later years answer less often, and let
+unemployment differ between women and men:
+
+```{r}
+d$man <- rbinom(nrow(d), 1, 0.5)
+d$unemployed <- rbinom(nrow(d), 1, plogis(log_odds + 0.5 * d$man))
+silent <- runif(nrow(d)) < plogis(-2.5 + 0.1 * (d$year - 2010) + 0.8 * d$man)
+d$unemployed[silent] <- NA
+round(tapply(silent, d$year, mean), 2)
+```
+
+The imputation model must contain what the analysis is about. Here it has the
+year *as a factor*, sex and the area. A model that is linear in the year would
+pull the imputed answers towards a straight line and hide the joinpoint.
+A small logistic imputation is enough for this example; in practice use a
+package such as mice.
+
+```{r}
+rate_model <- glm(unemployed ~ factor(year) + man + factor(area), binomial, d)
+X <- model.matrix(~ factor(year) + man + factor(area), d)[silent, ]
+completed <- lapply(1:20, function(i) {
+  # A draw of the coefficients, then a draw of the missing answers.
+  b <- coef(rate_model) + drop(t(chol(vcov(rate_model))) %*% rnorm(ncol(X)))
+  d$unemployed[silent] <- rbinom(sum(silent), 1, plogis(drop(X %*% b)))
+  d
+})
+```
+
+The estimates of every completed data set go through `jp_survey()`, so the
+covariance between the years is pooled too:
+
+```{r}
+yearly <- function(d) {
+  design <- survey::svydesign(ids = ~area, strata = ~stratum,
+                              weights = ~weight, data = d)
+  est <- survey::svyby(~unemployed, ~year, design, survey::svymean,
+                       covmat = TRUE)
+  jp_survey(est, year, design = design, smooth = TRUE)
+}
+pooled <- jp_pool(lapply(completed, yearly))
+pooled
+joinpoint(pooled, ci_method = "parametric")
+```
+
+`imputation_share` is the part of the variance that comes from the missing
+answers. For a `mids` object of mice or an `imputationList` of mitools, give
+the function to `jp_pool()` directly: `jp_pool(imp, fun = yearly)`.
+
+How much does this matter? We simulated records of 12 years, 200 people a
+year, with one joinpoint; between 10% and 60% of the values were missing,
+more often in one of two groups (1500 series, 20 imputations). Coverage of
+the 95% interval of an APC:
+
+| Analysis | Estimated scale | Known variances |
+|:---|:---:|:---:|
+| Nothing missing | 94% | 94% |
+| Pooled, year as a factor in the imputation | 94% | 94% |
+| Pooled, but imputation variance left out | 93% | 89% |
+| One imputation only | 93% | 84% |
+| Pooled, imputation linear in the year | 77% | 84% |
+
+With an estimated scale, the scatter of the yearly values around the trend
+already shows most of the imputation error, so leaving it out costs little.
+With known variances it must be included. Without a joinpoint, using only the
+complete records was the worst choice (71% and 66%), because the share of the
+group that answers less often grew over time. The imputation model matters
+more than anything else.
+
+Three things to avoid:
+
+- *Averaging the APCs or the joinpoints of the models of each imputation.*
+  Their joinpoints lie in different years, so the averages describe no
+  period.
+- *Imputing missing years.* `joinpoint()` fits series with gaps. An imputed
+  year adds no information, and a smooth imputation can hide a change.
+- *Few imputations.* The yearly standard errors become weights, and with five
+  imputations they are rough. Use 20 or more.
+
 ## What this analysis does not do
 
 - It models yearly estimates, not persons. Models of the individual
@@ -227,3 +314,5 @@ and it must be reported as a change of the odds.
   (2025). Comparing results between survey analysis software and the
   National Cancer Institute Joinpoint regression software for trend analyses
   of survey data. *Vital and Health Statistics* 2(213):1-52. <https://doi.org/10.15620/cdc/174594>
+- Rubin DB (1987). *Multiple Imputation for Nonresponse in Surveys*. Wiley,
+  New York. <https://doi.org/10.1002/9780470316696>

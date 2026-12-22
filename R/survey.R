@@ -198,20 +198,27 @@ jp_smooth_estimates <- function(d) {
   df <- attr(d, "jp")$df
   out <- matrix(0, nrow(V), ncol(V))
   for (i in split(seq_len(nrow(d)), jp_series(d), drop = TRUE)) {
-    n <- length(i)
-    s <- outer(d$se[i], d$se[i])
-    C <- V[i, i, drop = FALSE] / s
-    if (n > 1L) {
-      w <- min(1, n / df)
-      # A common correlation is a valid one above -1 / (n - 1).
-      r <- max(mean(C[upper.tri(C)]), 0)
-      C <- w * r + (1 - w) * C
-      diag(C) <- 1
-    }
-    out[i, i] <- C * s
+    out[i, i] <- jp_shrink_cor(V[i, i, drop = FALSE], length(i) / df)
   }
   attr(d, "vcov") <- out
   d
+}
+
+# Covariance with the correlations drawn towards their mean with weight `w`
+# (at most 1). A negative mean, which is not always a valid common
+# correlation, counts as zero. Values without variance stay uncorrelated.
+jp_shrink_cor <- function(V, w) {
+  s <- sqrt(diag(V))
+  ok <- which(s > 0)
+  if (length(ok) < 2L) {
+    return(V)
+  }
+  w <- min(1, w)
+  C <- V[ok, ok] / outer(s[ok], s[ok])
+  C <- w * max(mean(C[upper.tri(C)]), 0) + (1 - w) * C
+  diag(C) <- 1
+  V[ok, ok] <- C * outer(s[ok], s[ok])
+  V
 }
 
 # Builds the data frame of estimates. `V` is the covariance of the rows or

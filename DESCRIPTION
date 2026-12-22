@@ -43,6 +43,8 @@ Suggests:
     ggiraph (>= 0.9.7),
     htmlwidgets,
     knitr,
+    mice,
+    mitools,
     rmarkdown,
     survey,
     testthat (>= 3.1.7)

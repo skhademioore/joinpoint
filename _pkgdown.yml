@@ -38,12 +38,14 @@ reference:
   - joinpoint
   - jp_control
 
-- title: Survey data
+- title: Survey and imputed data
   desc: >
     Yearly estimates of a complex survey, with their covariance between
-    years, as data for a joinpoint model.
+    years, and estimates pooled over multiple imputations, as data for a
+    joinpoint model.
   contents:
   - jp_survey
+  - jp_pool
 
 - title: Trend estimates
   desc: >

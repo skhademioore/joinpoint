@@ -52,6 +52,11 @@
   covariance of the estimates as they are, instead of estimating their
   scale from the scatter around the trend, with the degrees of freedom
   `variance_df`.
+* `jp_pool()` pools yearly estimates over multiple imputations of individual
+  records by Rubin's rules, on the scale of the model and with the covariance
+  between years, so that one joinpoint model is fitted to one series. It
+  takes a list of estimates, or `mids` (mice) and `imputationList` (mitools)
+  objects with a function that calculates the estimates.
 * `vcov` can be used with several cohorts; each uses its own rows and columns.
 * The vignette "Trends in survey data" explains when each of these is
   appropriate.
