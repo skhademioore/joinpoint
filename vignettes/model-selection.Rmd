@@ -51,7 +51,12 @@ The BIC family has the form `ln(SSE / n) + penalty(k) ln(n) / n`:
 - **BIC3** uses the harsher `3k + 2` and behaves like the permutation test.
 - **WBIC**, the package default, mixes the two with a weight
   equal to the largest local partial R^2 of a slope change, so clear changes
-  are penalized like BIC3 and subtle ones like BIC (Kim et al. 2023).
+  are penalized like BIC3 and subtle ones like BIC (Kim et al. 2023). With
+  `method = "wbic_alt"` the weight is the smallest partial R^2 instead, a
+  variant the authors mention (remark 4.3). It is less conservative and is
+  offered only for comparison with other analyses: NCI does not generally
+  recommend it (Irimata et al. 2022), and with clear changes it often selects
+  too many joinpoints.
 - **Modified BIC** (Zhang and Siegmund 2007) adds to the BIC terms for the
   determinant of the design and the residual sum of squares. It follows the definition of the NCI Joinpoint
   program, which, like the criterion of Zhang and Siegmund with an unknown
@@ -149,6 +154,10 @@ results; changing it until the
 trends look as expected defeats its purpose.
 
 ## References
+
+Irimata KE, Bastian BA, Clarke TC, Curtin SC, Rui P (2022). Guidance for
+selecting model options in the National Cancer Institute Joinpoint Regression
+Software. *Vital and Health Statistics* 2(194). doi:10.15620/cdc:118050
 
 Kim HJ, Fay MP, Feuer EJ, Midthune DN (2000). Permutation tests for
 joinpoint regression with applications to cancer rates. *Statistics in

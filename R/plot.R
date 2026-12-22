@@ -604,12 +604,12 @@ plot_models <- function(object, cohort = 1L, overlay = FALSE, ncol = NULL) {
   f <- object$fits[[cohort]]
   if (is.null(f)) stop("Cohort was not fitted.", call. = FALSE)
   crit <- f$criteria
-  stat <- switch(f$method, wbic = "wbic", mbic = "mbic", bic3 = "bic3",
-                 "bic")
+  stat <- switch(f$method, wbic = "wbic", wbic_alt = "wbic_alt",
+                 mbic = "mbic", bic3 = "bic3", "bic")
   ks <- as.numeric(names(f$models))
   titles <- vapply(ks, function(k) {
     sprintf("%d joinpoint%s%s\n%s = %s", k, if (k == 1) "" else "s",
-            if (k == f$k_selected) " (selected)" else "", toupper(stat),
+            if (k == f$k_selected) " (selected)" else "", jp_crit_label(stat),
             formatC(crit[[stat]][crit$joinpoints == k], digits = 3,
                     format = "f"))
   }, character(1))
@@ -828,13 +828,14 @@ plot_selection <- function(object, interactive = FALSE) {
   }
   cr <- ms$criteria
   cr$cohort <- coh(cr)
-  stats <- intersect(c("bic", "bic3", "wbic", "mbic"), names(cr))
+  stats <- intersect(c("bic", "bic3", "wbic", "wbic_alt", "mbic"),
+                     names(cr))
   long <- do.call(rbind, lapply(stats, function(s) {
     data.frame(cohort = cr$cohort, joinpoints = cr$joinpoints,
-               criterion = toupper(s), value = cr[[s]],
+               criterion = jp_crit_label(s), value = cr[[s]],
                selected = cr$selected)
   }))
-  long$criterion <- factor(long$criterion, toupper(stats))
+  long$criterion <- factor(long$criterion, jp_crit_label(stats))
   # Hovering a model highlights it under every criterion.
   long$data_id <- paste0(long$cohort, "|k|", long$joinpoints)
   long$tooltip <- paste0("<b>", jp_html(long$cohort), "</b><br>",
@@ -843,7 +844,7 @@ plot_selection <- function(object, interactive = FALSE) {
                          long$criterion, " ", jp_num(long$value),
                          ifelse(long$selected, "<br>Final selected model",
                                 ""))
-  sel <- long[long$selected & long$criterion == toupper(switch(
+  sel <- long[long$selected & long$criterion == jp_crit_label(switch(
     method, dds = "bic", permutation = "bic", method)), ]
   ggplot2::ggplot(long, ggplot2::aes(x = .data$joinpoints, y = .data$value,
                                      color = .data$criterion)) +
@@ -990,3 +991,6 @@ jp_key_factor <- function(keys) {
 jp_split_keys <- function(keys) {
   split(seq_len(nrow(as.data.frame(keys))), jp_key_factor(keys))
 }
+
+# Criterion names in figures.
+jp_crit_label <- function(s) sub("WBIC_ALT", "WBIC-Alt", toupper(s))

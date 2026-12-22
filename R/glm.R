@@ -156,26 +156,6 @@ jp_glm_model <- function(ft, x, family, phi, jump = NULL) {
   )
 }
 
-# Standard error of the average slope over [a, e] with estimated joinpoints.
-# The fitted trend is continuous, so the average is (f(e) - f(a)) / (e - a):
-# its weights move with the joinpoints, but only the lines of the segments
-# that hold a and e matter (the first-last form of Kim et al. 2017). A limit
-# on a joinpoint belongs to the segment inside the range. `ends` holds the
-# covariance of the segment lines with their intercepts at x = ctr.
-jp_ends_se <- function(ends, tau, a, e) {
-  ja <- findInterval(a, tau) + 1L
-  je <- findInterval(e, tau, left.open = TRUE) + 1L
-  g <- numeric(ncol(ends$V))
-  if (ja == je) {
-    g[2L * ja] <- 1
-  } else {
-    g[2L * je - 1:0] <- c(1, e - ends$ctr) / (e - a)
-    g[2L * ja - 1:0] <- -c(1, a - ends$ctr) / (e - a)
-  }
-  nz <- g != 0
-  sqrt(drop(g[nz] %*% ends$V[nz, nz, drop = FALSE] %*% g[nz]))
-}
-
 # Best fitting models for kmin..kmax with a common dispersion: estimated
 # from the Pearson statistic of the largest model, or 1.
 jp_glm_models <- function(x, gd, family, cand, cons, kmin, kmax, extra,
@@ -233,14 +213,10 @@ jp_glm_criteria <- function(x, models, method, extra) {
   tab <- data.frame(joinpoints = ks, deviance = dev,
                     bic = sc / n + 2 * (ks + 1) * log(n) / n,
                     bic3 = sc / n + (3 * ks + 2) * log(n) / n)
-  if (method == "wbic") {
-    tab$weight <- vapply(models, function(m) {
-      if (m$k == 0) NA_real_ else {
-        max(jp_local_stats(x, m$z, 1 / m$W, m, extra = extra)$r2)
-      }
-    }, numeric(1))
-    tab$wbic <- ifelse(is.na(tab$weight), tab$bic,
-                       (1 - tab$weight) * tab$bic + tab$weight * tab$bic3)
+  if (method %in% c("wbic", "wbic_alt")) {
+    tab <- jp_add_wbic(tab, method, lapply(models, function(m) {
+      jp_local_stats(x, m$z, 1 / m$W, m, extra = extra)$r2
+    }))
   }
   tab
 }

@@ -217,6 +217,7 @@ jp_fit_cohort <- function(d, spec, cohort_index = 1L) {
     bic = crit$joinpoints[which.min(crit$bic)],
     bic3 = crit$joinpoints[which.min(crit$bic3)],
     wbic = crit$joinpoints[which.min(crit$wbic)],
+    wbic_alt = crit$joinpoints[which.min(crit$wbic_alt)],
     mbic = {
       if (all(is.na(crit$mbic))) {
         stop("The modified BIC is not defined for ", n, " observations: it ",
@@ -281,7 +282,8 @@ jp_fit_cohort <- function(d, spec, cohort_index = 1L) {
     method_i <- if (is.null(eq)) "parametric" else "empirical"
     m$ci_method <- method_i
     m$apc <- jp_apc_table(m, ctrl$alpha_apc, method_i, eq)
-    m$aapc <- jp_aapc_table(m, ranges, ctrl$alpha_aapc, method_i, eq)
+    m$aapc <- jp_aapc_table(m, ranges, ctrl$alpha_aapc, method_i, eq,
+                            ctrl$aapc_variance)
     m$joinpoints <- jp_tau_table(m, ctrl$alpha_joinpoint, method_i, eq, cand,
                                  ctrl$tau_interval)
     if (spec$continuous && m$k) {

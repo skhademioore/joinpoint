@@ -48,6 +48,20 @@ jp_model_cols <- function(f, m) {
 #' change (AAC), the length weighted mean of the segment slopes over the
 #' range, with the same interval construction as the AAPC.
 #'
+#' The AAPC is the average slope of the fitted trend over the range: on the
+#' log scale, the difference of the trend at the two ends divided by the
+#' length of the range. Its parametric variance is that of this difference
+#' (Kim et al. 2017; see `aapc_variance` in [jp_control()] for the interval of
+#' the NCI Joinpoint program). When an end of the range lies on a joinpoint,
+#' the segment inside the range is used, so the AAPC of a range equal to one
+#' segment has the interval of its APC. The standard error changes abruptly
+#' there: with the joinpoint estimated slightly further inside the range, the
+#' other segment would hold the end. In a jump model the trend excludes
+#' the jump, so a coding change inside the range does not count as a change
+#' of the rate. The interval is missing when the segment at either end is not
+#' estimable, or when the range includes a jump that cannot be separated from
+#' a joinpoint next to it.
+#'
 #' @param object A `joinpoint` object.
 #' @param model `"final"` for the final selected model, a number of
 #'   joinpoints, or `"all"` for every fitted model.
@@ -56,6 +70,10 @@ jp_model_cols <- function(f, m) {
 #'   data.
 #' @return A data frame with one row per segment, range or joinpoint and the
 #'   cohort keys.
+#' @references
+#' Kim HJ, Luo J, Chen HS, et al. (2017). Improved confidence interval for
+#' average annual percent change in trend analysis. Statistics in Medicine
+#' 36:3059-3074. \doi{10.1002/sim.7344}
 #' @export
 #' @examples
 #' tb <- subset(us_mortality, cause == "Tuberculosis")
@@ -91,7 +109,8 @@ aapc <- function(object, model = "final", ranges = NULL) {
       tab <- if (is.null(ranges)) {
         mm$aapc
       } else {
-        jp_aapc_table(mm, rr, ctrl$alpha_aapc, "parametric")
+        jp_aapc_table(mm, rr, ctrl$alpha_aapc, "parametric",
+                      variance = ctrl$aapc_variance)
       }
       if (is.null(tab)) NULL else cbind(jp_model_cols(f, mm), tab)
     }))
@@ -115,7 +134,7 @@ joinpoints <- function(object, model = "final") {
 #' Model selection results
 #'
 #' Returns, for each cohort, the selection statistics of all fitted models
-#' (SSE, BIC, BIC3 and, depending on the method, the WBIC weight and value
+#' (SSE, BIC, BIC3 and, depending on the method, the weight and value of WBIC
 #' or the modified BIC; for Poisson and binomial fits the deviance and
 #' dispersion, the criteria using the deviance divided by the dispersion),
 #' R squared and the Durbin-Watson statistic (undefined for constant series

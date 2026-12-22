@@ -59,6 +59,18 @@ jp_local_stats <- function(x, y, S, model, sigma2_max = NA_real_,
   list(r2 = r2, delta = delta)
 }
 
+# Weighted BIC: (1 - w) BIC + w BIC3, with w the largest ("wbic") or the
+# smallest ("wbic_alt"; Kim et al. 2023, remark 4.3, first form) local partial
+# R^2 of the joinpoints. `r2` is a list with these values for every model.
+jp_add_wbic <- function(tab, method, r2) {
+  pick <- if (method == "wbic") max else min
+  tab$weight <- vapply(r2, function(r) if (length(r)) pick(r) else NA_real_,
+                       numeric(1))
+  tab[[method]] <- ifelse(is.na(tab$weight), tab$bic,
+                          (1 - tab$weight) * tab$bic + tab$weight * tab$bic3)
+  tab
+}
+
 # Criteria table for all fitted models.
 jp_criteria <- function(x, y, S, models, method, extra = NULL) {
   n <- length(x)
@@ -76,12 +88,10 @@ jp_criteria <- function(x, y, S, models, method, extra = NULL) {
   if (!is.null(jp_variance_df(S))) {
     tab[c("bic", "bic3")] <- tab[c("bic", "bic3")] - log(ls / n) + sse / n
   }
-  if (method == "wbic") {
-    wt <- vapply(models, function(m) {
-      if (m$k == 0) NA_real_ else max(jp_local_stats(x, y, S, m, extra = extra)$r2)
-    }, numeric(1))
-    tab$weight <- wt
-    tab$wbic <- ifelse(is.na(wt), tab$bic, (1 - wt) * tab$bic + wt * tab$bic3)
+  if (method %in% c("wbic", "wbic_alt")) {
+    tab <- jp_add_wbic(tab, method, lapply(models, function(m) {
+      jp_local_stats(x, y, S, m, extra = extra)$r2
+    }))
   }
   if (method == "mbic") {
     U <- jp_whiten_mat(S)

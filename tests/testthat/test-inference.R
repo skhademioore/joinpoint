@@ -457,3 +457,92 @@ test_that("likelihood fits allow for joinpoints in the jump or withhold it", {
   expect_true(all(j$confounded))
   if (joinpoints(f)$estimate %in% 16:17) expect_true(all(is.na(j$lower)))
 })
+
+test_that("AAPCs are compared by a t test with Satterthwaite degrees of freedom", {
+  set.seed(21)
+  x <- 1:20
+  hinge <- 0.08 * pmax(x - 10, 0)
+  d <- rbind(data.frame(x, g = "A", y = exp(hinge + rnorm(20, sd = 0.02))),
+             data.frame(x, g = "B", y = exp(1.1 * hinge + 0.1 +
+                                              rnorm(20, sd = 0.05))),
+             data.frame(x, g = "C", y = exp(hinge + 1 + rnorm(20, sd = 0.03))))
+  f <- joinpoint(d, x, y, by = "g", kmin = 1, kmax = 1,
+                 ci_method = "parametric")
+  cmp <- function(...) attr(jp_compare(f, n_perm = 19, ...), "aapc")
+  all <- cmp(aapc_pairs = "all")
+  expect_equal(paste(all$group1, all$group2), c("A B", "A C", "B C"))
+  a <- aapc(f)
+  v <- a$se_log^2
+  nu <- sapply(f$fits, function(z) z$models[["1"]]$df)
+  i <- c(1, 1, 2)
+  j <- c(2, 3, 3)
+  df <- (v[i] + v[j])^2 / (v[i]^2 / nu[i] + v[j]^2 / nu[j])
+  stat <- (a$log_estimate[i] - a$log_estimate[j]) / sqrt(v[i] + v[j])
+  expect_equal(all$df, df)
+  expect_equal(all$statistic, stat)
+  expect_equal(all$p_value, 2 * pt(-abs(stat), df))
+  # The interval excludes zero exactly when the test rejects.
+  expect_equal(all$difference, a$estimate[i] - a$estimate[j])
+  for (p in all$p_value) {
+    for (al in p * c(0.999, 1.001)) {
+      f$settings$control$alpha_aapc <- al
+      z <- cmp(aapc_pairs = "all")
+      expect_equal(z$significant, z$lower > 0 | z$upper < 0)
+      expect_true(all(z$lower < z$difference & z$difference < z$upper))
+    }
+  }
+  f$settings$control$alpha_aapc <- 0.05
+  # Close to the delta method interval in percentage points.
+  half <- 100 * qt(0.975, df) * sqrt(exp(2 * a$log_estimate[i]) * v[i] +
+                                       exp(2 * a$log_estimate[j]) * v[j])
+  expect_equal((all$upper - all$lower) / 2, half, tolerance = 0.01)
+  # Pairs whose test does not reject are left out by default; the option
+  # does not change the tests themselves.
+  r <- jp_compare(f, n_perm = 19, alpha = 0.01)
+  expect_null(attr(r, "aapc"))
+  expect_equal(jp_compare(f, n_perm = 19, alpha = 0.01,
+                          aapc_pairs = "all")$p_value, r$p_value)
+
+  nci <- cmp(aapc_pairs = "all", aapc_variance = "nci")
+  expect_equal(nci$difference, all$difference)
+  expect_true(all(nci$df == Inf))
+  b <- apc(f)
+  se <- with(model_estimates(f), se[grepl("^Slope [12]$", parameter)])
+  w <- (b$end - b$start) / 19
+  vn <- tapply((w * se)^2, b$g, sum) * exp(2 * a$log_estimate)
+  expect_equal(nci$upper - nci$difference,
+               as.vector(qnorm(0.975) * 100 * sqrt(vn[i] + vn[j])))
+  # The setting of the fit is the default.
+  f$settings$control$aapc_variance <- "nci"
+  expect_equal(cmp(aapc_pairs = "all"), nci)
+})
+
+test_that("AAPCs of two constant series are equal", {
+  d <- data.frame(x = rep(1:12, 2), g = rep(c("A", "B"), each = 12),
+                  y = rep(c(3, 7), each = 12))
+  f <- joinpoint(d, x, y, by = "g", kmax = 0, ci_method = "parametric")
+  a <- attr(jp_compare(f, n_perm = 19, aapc_pairs = "all"), "aapc")
+  expect_equal(c(a$difference, a$statistic), c(0, 0))
+  expect_false(a$significant)
+})
+
+test_that("AAPCs of likelihood fits use either variance", {
+  set.seed(8)
+  x <- 1:20
+  d <- data.frame(x, pop = 1e5)
+  d$n <- rpois(20, d$pop * exp(-5 + .04 * x - .09 * pmax(x - 10, 0)))
+  f <- function(v) {
+    joinpoint(d, x, count = n, population = pop, family = "poisson",
+              kmin = 1, kmax = 1, control = jp_control(aapc_variance = v))
+  }
+  m <- f("nci")$fits[[1]]$models[["1"]]
+  w <- c(m$tau - 1, 20 - m$tau) / 19
+  mu <- sum(w * m$slopes)
+  se <- c(sqrt(sum(w^2 * diag(m$vcov_slopes))),
+          joinpoint:::jp_ends_se(m$vcov_ends, m$tau, 1, 20))
+  for (i in 1:2) {
+    a <- aapc(f(c("nci", "first-last")[i]))
+    expect_equal(c(a$lower, a$upper),
+                 100 * expm1(mu + c(-1, 1) * qnorm(.975) * se[i]))
+  }
+})

@@ -49,12 +49,32 @@ jp_light_select <- function(x, y, S, models, method, ctrl, cand, cons,
 #' `K = max(K0, K1, K2)` joinpoints, where `K1` and `K2` are the numbers
 #' selected for each cohort and `K0` the number selected for the two cohorts
 #' fitted together under the null hypothesis. For each pair whose test
-#' rejects the null hypothesis (after any p value adjustment) the AAPCs of
-#' the two cohorts of a log-linear fit are compared by a z test of their
-#' difference in percentage points, with the delta method standard error
-#' that also gives its confidence interval, and parametric variances, also
-#' when the fit used empirical quantile intervals; these follow-up p values
-#' are not adjusted.
+#' rejects the null hypothesis (after any p value adjustment), or for every
+#' pair with `aapc_pairs = "all"`, the AAPCs of the two cohorts of a
+#' log-linear fit are compared. Equal AAPCs are equal average slopes on the
+#' log scale, so these are compared by a t test with the parametric AAPC
+#' variances (also when the fit used empirical quantile intervals) and
+#' Satterthwaite's degrees of freedom. The difference and its confidence
+#' interval are given in percentage points; the interval is the transformed
+#' interval of the log scale difference, so it contains zero exactly when the
+#' test does not reject. With `aapc_variance = "nci"` the comparison is the z
+#' test of the difference in percentage points with the variances of Clegg et
+#' al. (2009), as in the NCI Joinpoint program.
+#'
+#' The p values of the AAPC comparisons are not adjusted. The t test keeps
+#' its level approximately when the change of slope is clear; with weak
+#' changes it rejects true equality more often than the nominal level (up to
+#' about twice as often in simulations). By default the AAPCs are compared
+#' only after the first test has rejected; the error rate of the comparison
+#' after that step has not been established. `aapc_pairs = "all"` avoids it.
+#'
+#' The comparison of AAPCs assumes independent groups, which must not share
+#' people: a state and the whole nation are not independent, nor are a group
+#' and the total that contains it. Its error rates are then wrong. For linear trends over
+#' the same period Li and Tiwari (2008) show that a test that ignores the
+#' overlap is too conservative, so it misses differences; when the periods
+#' overlap only in part it can also reject too often. Compare a state with
+#' the rest of the nation instead.
 #'
 #' @param object A `joinpoint` object with at least one by-variable,
 #'   fitted with uncorrelated errors.
@@ -69,6 +89,12 @@ jp_light_select <- function(x, y, S, models, method, ctrl, cand, cons,
 #'   `"nci"` exchanges the residuals of the two groups at each time point
 #'   with probability 1/2, `"all"` permutes them over groups and time points
 #'   (the scheme of version 0.1.0). See the section on permutation.
+#' @param aapc_pairs Pairs whose AAPCs are compared: `"rejected"` (default),
+#'   those whose test rejects the null hypothesis, or `"all"`, whatever the
+#'   outcome of that test.
+#' @param aapc_variance Variance of the AAPCs in their comparison,
+#'   `"first-last"` or `"nci"` (see [jp_control()]); `NULL` uses the setting
+#'   of the fit.
 #' @section Permutation of the residuals:
 #' The null model is fitted to both groups, its residuals are permuted and
 #' added back to its fitted values, and the test statistic is recalculated.
@@ -110,6 +136,10 @@ jp_light_select <- function(x, y, S, models, method, ctrl, cand, cons,
 #'   National Cancer Institute. Joinpoint Help System: Correlation in two
 #'   series.
 #'   <https://surveillance.cancer.gov/help/joinpoint/tech-help/frequently-asked-questions/correlation-in-two-series>
+#'
+#'   Li Y, Tiwari RC (2008). Comparing trends in cancer rates across
+#'   overlapping regions. Biometrics 64:1280-1286.
+#'   \doi{10.1111/j.1541-0420.2008.01002.x}
 #' @export
 #' @examples
 #' d <- subset(us_mortality, cause %in% c("Stroke", "Heart Disease"))
@@ -119,11 +149,18 @@ jp_light_select <- function(x, y, S, models, method, ctrl, cand, cons,
 #' cmp
 jp_compare <- function(object, type = c("parallel", "coincidence"),
                        alpha = 0.05, n_perm = 4499, seed = 7160,
-                       p_adjust = "none", permute = c("nci", "all")) {
+                       p_adjust = "none", permute = c("nci", "all"),
+                       aapc_pairs = c("rejected", "all"),
+                       aapc_variance = NULL) {
   stopifnot(inherits(object, "joinpoint"))
   type <- match.arg(type)
   p_adjust <- match.arg(p_adjust, stats::p.adjust.methods)
   permute <- match.arg(permute)
+  aapc_pairs <- match.arg(aapc_pairs)
+  aapc_variance <- match.arg(
+    aapc_variance %||% object$settings$control$aapc_variance,
+    c("first-last", "nci")
+  )
   if (!(is.numeric(alpha) && length(alpha) == 1L && isTRUE(alpha > 0 &&
                                                           alpha < 1))) {
     stop("`alpha` must be a number in (0, 1).", call. = FALSE)
@@ -204,10 +241,10 @@ jp_compare <- function(object, type = c("parallel", "coincidence"),
   } else {
     ifelse(rej, "Not coincident", "Coincidence not rejected")
   }
-  aapcs <- lapply(which(rej & s$log), function(i) {
+  aapcs <- lapply(which((rej | aapc_pairs == "all") & s$log), function(i) {
     pr <- nulls[[i]]$cohorts
     a <- jp_compare_aapc(object$fits[[pr[1L]]], object$fits[[pr[2L]]],
-                         ctrl$alpha_aapc)
+                         ctrl$alpha_aapc, aapc_variance)
     if (!is.null(a)) {
       cbind(out[rep(i, nrow(a)), c(outer, "group1", "group2"), drop = FALSE], a)
     }
@@ -310,10 +347,20 @@ jp_compare_pair <- function(object, i1, i2, type, alpha, n_perm, seed,
        null = list(model = m0, x = x, grp = grp))
 }
 
-# AAPC comparison of two independent groups over the same ranges.
-jp_compare_aapc <- function(f1, f2, alpha) {
-  a1 <- jp_aapc_table(jp_pick(f1, "final"), f1$ranges, alpha, "parametric")
-  a2 <- jp_aapc_table(jp_pick(f2, "final"), f2$ranges, alpha, "parametric")
+# AAPC comparison of two independent groups over the same ranges. Equal AAPCs
+# are equal average log slopes mu, so the test is Welch's t test of
+# mu1 - mu2. The interval of the difference in percentage points comes from
+# the t interval of mu1 - mu2: for every value of mu1 - mu2 the most likely
+# pair (mu1, mu2), which moves each estimate in proportion to its variance,
+# gives a difference of AAPCs. That difference increases with mu1 - mu2 and
+# is zero with it, so the interval contains zero exactly when the test does
+# not reject. The "nci" comparison is the z test of the difference in
+# percentage points with its delta method standard error.
+jp_compare_aapc <- function(f1, f2, alpha, variance = "first-last") {
+  m1 <- jp_pick(f1, "final")
+  m2 <- jp_pick(f2, "final")
+  a1 <- jp_aapc_table(m1, f1$ranges, alpha, "parametric", variance = variance)
+  a2 <- jp_aapc_table(m2, f2$ranges, alpha, "parametric", variance = variance)
   if (is.null(a1) || is.null(a2)) {
     return(NULL)
   }
@@ -323,18 +370,31 @@ jp_compare_aapc <- function(f1, f2, alpha) {
   }
   a1 <- a1[match(common, a1$range), ]
   a2 <- a2[match(common, a2$range), ]
-  z <- stats::qnorm(1 - alpha / 2)
   d <- a1$estimate - a2$estimate
-  se_d <- 100 * sqrt(exp(2 * a1$log_estimate) * a1$se_log^2 +
-                       exp(2 * a2$log_estimate) * a2$se_log^2)
-  # The test and the interval use the same percentage point difference and
-  # its delta method standard error, so they always agree.
-  zstat <- d / se_d
+  # From the estimates, in which exact zero trends are zero.
+  mu1 <- log1p(a1$estimate / 100)
+  mu2 <- log1p(a2$estimate / 100)
+  v1 <- a1$se_log^2
+  v2 <- a2$se_log^2
+  if (variance == "nci") {
+    df <- rep(Inf, length(d))
+    se <- 100 * sqrt(exp(2 * mu1) * v1 + exp(2 * mu2) * v2)
+    stat <- d / se
+    lim <- d + outer(se * stats::qnorm(1 - alpha / 2), c(-1, 1))
+  } else {
+    # Share of the first variance; two exact fits have none.
+    w <- ifelse(v1 + v2 > 0, v1 / (v1 + v2), 0.5)
+    df <- 1 / (w^2 / m1$df + (1 - w)^2 / m2$df)
+    se <- sqrt(v1 + v2)
+    stat <- ifelse(mu1 == mu2, 0, (mu1 - mu2) / se)
+    h <- outer(se * stats::qt(1 - alpha / 2, df), c(-1, 1))
+    lim <- 100 * (exp(mu1 + w * h) - exp(mu2 - (1 - w) * h))
+  }
+  p <- 2 * stats::pt(-abs(stat), df)
   data.frame(
     range = common, aapc1 = a1$estimate, aapc2 = a2$estimate,
-    difference = d, lower = d - z * se_d, upper = d + z * se_d,
-    statistic = zstat, p_value = 2 * stats::pnorm(-abs(zstat)),
-    significant = 2 * stats::pnorm(-abs(zstat)) < alpha,
+    difference = d, lower = lim[, 1L], upper = lim[, 2L],
+    statistic = stat, df = df, p_value = p, significant = p < alpha,
     ci_method = "parametric"
   )
 }

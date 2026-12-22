@@ -97,6 +97,40 @@
 * `vcov` can be used with several cohorts; each uses its own rows and columns.
 * The vignette "Trends in survey data" explains when each of these is
   appropriate.
+* Parametric confidence intervals and p values of AAPCs over several segments
+  allow for the estimated joinpoints: the AAPC on the log scale is the
+  difference of the fitted trend at the two ends of the range divided by its
+  length, with the variance of that difference and t quantiles (Kim et al.
+  2017). The standard error of version 0.1.0 was too large for the whole
+  series, often two to three times, and could be too small for a shorter
+  range around a joinpoint. Results change for least squares fits with
+  `ci_method = "parametric"`, for `aapc(ranges = )` and for models without
+  empirical intervals, whenever a range spans more than one segment: AAPCs
+  over the whole series get much narrower intervals and more of them differ
+  significantly from zero; AAPCs over a short range around a joinpoint can get
+  wider ones. In a jump model whose jump cannot be separated from a joinpoint
+  next to it, the AAPC across the jump, like the jump itself, has no
+  interval. Estimates, empirical quantile intervals (the default), AAPCs
+  inside one segment, APCs and joinpoints do not change.
+  `jp_control(aapc_variance = "nci")` gives the interval of
+  Clegg et al. (2009) used by the NCI Joinpoint program and by version 0.1.0:
+  segment lengths taken as known, normal quantiles. It also takes the slopes
+  as uncorrelated, so with correlated errors and in Poisson and binomial fits
+  it differs from 0.1.0.
+* `jp_compare()` compares AAPCs with these variances, by a t test of the
+  difference of the average log slopes with Satterthwaite's degrees of
+  freedom; the difference and its interval stay in percentage points. The z
+  test of version 0.1.0 almost never rejected equal AAPCs over the whole
+  series and so missed real differences, but rejected them too often over a
+  short range around a joinpoint. All p values and intervals of the AAPC
+  comparison change; `aapc_variance = "nci"` gives the earlier test.
+  `aapc_pairs = "all"` compares the AAPCs of all pairs, not only of those
+  whose first test rejects.
+* `method = "wbic_alt"` selects the number of joinpoints by the weighted BIC
+  with the smallest instead of the largest local partial R squared as weight
+  (Kim et al. 2023, remark 4.3). It is meant for comparison with other
+  analyses; the National Center for Health Statistics reports that NCI does
+  not generally recommend it. The default remains `"wbic"`.
 
 # joinpoint 0.1.0
 

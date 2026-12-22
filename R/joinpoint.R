@@ -80,9 +80,38 @@
 #'   The package needs its compiled code with either engine. Continuous
 #'   joinpoints and the Poisson and logistic models have their own searches,
 #'   which this option does not affect.
+#' @param aapc_variance Parametric interval of an AAPC whose range spans
+#'   several segments. `"first-last"` (default): the AAPC on the log scale is
+#'   the difference of the fitted trend at the two ends of the range divided
+#'   by its length, so its variance follows from the lines of the first and
+#'   the last segment and allows for the estimated joinpoints; the interval
+#'   uses t quantiles (Kim et al. 2017, section 3; Muggeo 2010). `"nci"`: the
+#'   interval of Clegg et al. (2009) used by the NCI Joinpoint program, which
+#'   takes the segment lengths as known and the slopes as uncorrelated and
+#'   uses normal quantiles. Its standard error is far too large for the whole
+#'   series but can be too small for a shorter range around a joinpoint. The
+#'   two agree for a range inside one segment, and empirical quantile
+#'   intervals do not depend on this setting. The first-last interval is
+#'   approximate: in simulations with the number of joinpoints known, the
+#'   95% interval covered the AAPC of the whole series in 91 to 96% of the
+#'   samples and that of a short range around a joinpoint in 86 to 97%, least
+#'   with weak changes of slope. When weak changes are missed by the
+#'   selection, any interval covers less.
 #' @return A list of class `jp_control`.
 #' @references Besag J, Clifford P (1991). Sequential Monte Carlo p-values.
 #'   Biometrika 78:301-304.
+#'
+#'   Clegg LX, Hankey BF, Tiwari R, Feuer EJ, Edwards BK (2009). Estimating
+#'   average annual percent change in trend analysis. Statistics in Medicine
+#'   28:3670-3682.
+#'
+#'   Kim HJ, Luo J, Chen HS, et al. (2017). Improved confidence interval for
+#'   average annual percent change in trend analysis. Statistics in Medicine
+#'   36:3059-3074. \doi{10.1002/sim.7344}
+#'
+#'   Muggeo VMR (2010). Comment on 'Estimating average annual per cent change
+#'   in trend analysis' by Clegg et al. Statistics in Medicine 29:1958-1960.
+#'   \doi{10.1002/sim.3850}
 #' @export
 #' @examples
 #' jp_control(n_grid = 1, aapc_last = c(5, 10))
@@ -99,11 +128,13 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
                        dds_cutoffs = c(10, 200),
                        infeasible = c("reduce", "recommended", "skip"),
                        tau_interval = c("lerman", "literal"),
-                       time_budget = 60, engine = c("compiled", "R")) {
+                       time_budget = 60, engine = c("compiled", "R"),
+                       aapc_variance = c("first-last", "nci")) {
   seed_mode <- match.arg(seed_mode)
   engine <- match.arg(engine)
   infeasible <- match.arg(infeasible)
   tau_interval <- match.arg(tau_interval)
+  aapc_variance <- match.arg(aapc_variance)
   whole <- function(v, lo, hi) {
     length(v) == 1L && is.finite(v) && v == round(v) && v >= lo && v <= hi
   }
@@ -143,7 +174,7 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
     "n_exceed", "perm_seed", "n_resample", "eq_seed", "eq_final_only", "seed_mode",
     "alpha_apc", "alpha_aapc", "alpha_joinpoint", "alpha_jump", "aapc_full",
     "aapc_last", "aapc_ranges", "madwd", "dds_cutoffs", "infeasible",
-    "tau_interval", "time_budget", "engine"
+    "tau_interval", "time_budget", "engine", "aapc_variance"
   )], class = "jp_control")
 }
 
@@ -204,11 +235,22 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
 #'   uses the recommended maximum for the number of observations.
 #' @param method Model selection method: `"wbic"` (weighted BIC, default),
 #'   `"bic"`, `"bic3"`, `"mbic"` (modified BIC), `"dds"` (data dependent
-#'   selection) or `"permutation"` for least squares fits; `"wbic"`,
-#'   `"bic"`, `"bic3"` or `"lrt"` (sequential Monte Carlo likelihood ratio
-#'   test) for Poisson and binomial fits. The modified BIC follows the NCI
-#'   Joinpoint definition, which depends on the units of `y` and `x`. Two
-#'   uses of the criteria go beyond the settings in which they were derived
+#'   selection), `"permutation"` or `"wbic_alt"` for least squares fits;
+#'   `"wbic"`, `"wbic_alt"`, `"bic"`, `"bic3"` or `"lrt"` (sequential Monte
+#'   Carlo likelihood ratio test) for Poisson and binomial fits. The weighted
+#'   BIC lies between BIC and BIC3, with the largest local partial R squared
+#'   of the joinpoints as the weight of BIC3. `"wbic_alt"` uses the smallest
+#'   instead (Kim et al. 2023, remark 4.3). It is less conservative and meant
+#'   only for comparison with analyses that used the weighted BIC alternative
+#'   of the NCI Joinpoint program, whose help does not give a formula. The
+#'   National Center for Health Statistics reports that NCI does not
+#'   generally recommend that method and that it performs worst of the
+#'   data-driven BIC methods (Irimata et al. 2022). An unnecessary joinpoint
+#'   has a small partial R squared, which lowers the weight and so the penalty
+#'   of the larger model: with clear changes `"wbic_alt"` often selects too
+#'   many joinpoints, more often than BIC. The modified BIC follows
+#'   the NCI Joinpoint definition, which depends on the units of `y` and `x`.
+#'   Two uses of the criteria go beyond the settings in which they were derived
 #'   and validated: the weighted BIC of Poisson and binomial fits computes its
 #'   weights from the working response and weights of the final iteratively
 #'   reweighted least squares step, and with covariates or jumps the modified
@@ -232,7 +274,9 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
 #'   change between two observations needs candidates there (`n_grid` in
 #'   [jp_control()]); otherwise the intervals can miss it. With
 #'   `overdispersion = TRUE` and few observations they cover less, since
-#'   normal quantiles ignore that the dispersion is estimated. Empirical
+#'   normal quantiles ignore that the dispersion is estimated. The interval
+#'   of an AAPC over several segments allows for the estimated joinpoints in
+#'   every fit (see `aapc_variance` in [jp_control()]). Empirical
 #'   quantile intervals re-estimate the joinpoints in every resample. All
 #'   intervals condition on the selected number of joinpoints.
 #' @param covariates Optional one-sided formula of covariates adjusted for in
@@ -319,7 +363,12 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
 #'
 #' Kim HJ, Chen HS, Midthune D, et al. (2023). Data-driven choice of a model
 #' selection method in joinpoint regression. Journal of Applied Statistics
-#' 50:1992-2013.
+#' 50:1992-2013. \doi{10.1080/02664763.2022.2063265}
+#'
+#' Irimata KE, Bastian BA, Clarke TC, Curtin SC, Rui P (2022). Guidance for
+#' selecting model options in the National Cancer Institute Joinpoint
+#' Regression Software. Vital and Health Statistics 2(194).
+#' \doi{10.15620/cdc:118050}
 #'
 #' Hudson DJ (1966). Fitting segmented curves whose join points have to be
 #' estimated. Journal of the American Statistical Association 61:1097-1129.
@@ -345,7 +394,7 @@ joinpoint <- function(data, x, y = NULL, by = NULL, se = NULL, count = NULL,
                       log = TRUE, variance = NULL, autocorrelation = 0,
                       vcov = NULL, kmin = 0, kmax = NULL,
                       method = c("wbic", "bic", "bic3", "mbic", "dds",
-                                 "permutation", "lrt"),
+                                 "permutation", "lrt", "wbic_alt"),
                       ci_method = NULL, covariates = NULL,
                       continuous = FALSE, overdispersion = FALSE,
                       exclude = NULL, shift = 0, jump = NULL,
@@ -411,12 +460,13 @@ joinpoint <- function(data, x, y = NULL, by = NULL, se = NULL, count = NULL,
     if (is.null(cn) || is.null(pn) || !is.null(yn) || !log ||
         !is.null(vcov) || !identical(autocorrelation, 0) ||
         ci_method != "parametric" || continuous ||
-        !(method %in% c("wbic", "bic", "bic3", "lrt")) ||
+        !(method %in% c("wbic", "wbic_alt", "bic", "bic3", "lrt")) ||
         !is.null(comparability_ratio)) {
       stop("Poisson and binomial fits need `count` and `population` (and ",
            "no `y`), the log or logit scale, independent errors, parametric ",
-           "intervals, grid joinpoints, a method among \"wbic\", \"bic\", ",
-           "\"bic3\" and \"lrt\", and no comparability ratio.", call. = FALSE)
+           "intervals, grid joinpoints, a method among \"wbic\", ",
+           "\"wbic_alt\", \"bic\", \"bic3\" and \"lrt\", and no ",
+           "comparability ratio.", call. = FALSE)
     }
     if (method == "lrt" && overdispersion) {
       stop("The likelihood ratio test simulates Poisson or binomial counts ",
@@ -526,7 +576,7 @@ joinpoint <- function(data, x, y = NULL, by = NULL, se = NULL, count = NULL,
       !(length(shift) == 1L && is.finite(shift))) {
     stop("`rate_per` must be positive and `shift` finite.", call. = FALSE)
   }
-  if (method == "wbic" && control$min_obs_end == 1 &&
+  if (method %in% c("wbic", "wbic_alt") && control$min_obs_end == 1 &&
       control$min_obs_between == 0 && control$n_grid == 0) {
     stop("WBIC cannot be used with the grid settings (1, 0, 0).",
          call. = FALSE)
@@ -667,7 +717,8 @@ jp_reserved_names <- c(
   "lower", "upper", "statistic", "p_value", "significant", "range",
   "within_segment", "se_log", "log_estimate", "joinpoint", "parameter", "se",
   "df", "x", "fit", "joinpoints", "deviance", "dispersion", "sse", "bic",
-  "bic3", "mbic", "weight", "wbic", "mse", "r_squared", "durbin_watson",
+  "bic3", "mbic", "weight", "wbic", "wbic_alt", "mse", "r_squared",
+  "durbin_watson",
   "selected", "statistical", "method", "kmin", "kmax", "rho", "observed",
   "count", "population", "modeled", "included", "zero_count", "apc",
   "test_statistic", "reason", "null", "alternative", "alpha", "reject",

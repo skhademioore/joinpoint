@@ -174,6 +174,7 @@ jp_build_model <- function(x, y, S, tau, log, jump = NULL, covars = NULL) {
     slopes = slopes, intercepts = ints,
     se_slopes = se_slope, se_intercepts = se_int, vcov_gp = V,
     vcov_slopes = V[un$slope_index, un$slope_index, drop = FALSE],
+    vcov_ends = list(V = un$vcov_c, ctr = un$ctr),
     df = un$df, sse = ft$sse,
     mse = if (jp_known_scale(S)) 1 else {
       ft$sse / (n - 2 * (k + 1) - length(colnames(extra)))

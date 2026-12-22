@@ -16,7 +16,7 @@ of joinpoints per cohort.
 }
 \description{
 Returns, for each cohort, the selection statistics of all fitted models
-(SSE, BIC, BIC3 and, depending on the method, the WBIC weight and value
+(SSE, BIC, BIC3 and, depending on the method, the weight and value of WBIC
 or the modified BIC; for Poisson and binomial fits the deviance and
 dispersion, the criteria using the deviance divided by the dispersion),
 R squared and the Durbin-Watson statistic (undefined for constant series

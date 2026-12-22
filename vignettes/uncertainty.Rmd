@@ -52,14 +52,16 @@ data.frame(jp_table(weighted)[, 1:2], weighted = jp_table(weighted)[, 3],
 
 ## Two kinds of confidence interval
 
-The **parametric** intervals treat the joinpoints as known. An APC interval
+The **parametric** intervals follow from formulas. An APC interval
 uses t quantiles with the standard error from separate regressions of the
-segments; an AAPC interval uses normal quantiles, or t quantiles when its
-range lies inside one segment; and the interval of a joinpoint location
+segments. The AAPC on the log scale is the difference of the fitted trend at
+the two ends of the range divided by its length, so its standard error comes
+from the first and the last segment alone, again with t quantiles (Kim et al.
+2017). The interval of a joinpoint location
 collects the candidate locations whose best fit is close enough to the
-overall best (Lerman 1980).
-Simulations showed that they are too wide for the AAPC (Kim et al. 2017)
-and can be too narrow for short segments (Kim et al. 2022). The **empirical quantile** method,
+overall best (Lerman 1980). Parametric intervals can be too narrow for short
+segments (Kim et al. 2022), for small changes of slope and for AAPCs over a
+short range around a joinpoint. The **empirical quantile** method,
 the package default, resamples the residuals, refits the whole model
 including the joinpoint locations 5001 times, and takes percentiles. It
 therefore reflects the uncertainty about where the trend changed.
@@ -88,6 +90,25 @@ data scale:
 
 ```{r, fig.alt = "Influenza and pneumonia death rate by year on a logarithmic axis with the fitted joinpoint model, the 95% empirical quantile band of the fitted curve and the confidence intervals of the joinpoint locations."}
 autoplot(fit_eq, joinpoint_ci = TRUE, log_y = TRUE)
+```
+
+## The AAPC interval of the NCI Joinpoint program
+
+The parametric AAPC interval of Clegg et al. (2009), which the NCI Joinpoint
+program uses, takes the lengths of the segments as known. An estimated
+joinpoint and the slopes next to it are correlated, however, and in the
+average most of their errors cancel: a joinpoint placed too late lengthens
+one segment but also changes its slope. The interval that ignores this is
+much too wide for the whole series (Kim et al. 2017), and it can be too
+narrow for a short range around a joinpoint. It remains available to
+reproduce published results:
+
+```{r}
+fit_nci <- joinpoint(flu, year, rate, kmax = 3, ci_method = "parametric",
+                     control = jp_control(aapc_variance = "nci"))
+data.frame(interval = c("parametric", "parametric, NCI form", "empirical"),
+           rbind(aapc(fit_par), aapc(fit_nci),
+                 aapc(fit_eq))[c("estimate", "lower", "upper")])
 ```
 
 ## Autocorrelated errors
@@ -122,6 +143,10 @@ with the assumed autocorrelation: the conclusions do not hinge on the
 independence assumption.
 
 ## References
+
+Clegg LX, Hankey BF, Tiwari R, Feuer EJ, Edwards BK (2009). Estimating
+average annual percent change in trend analysis. *Statistics in Medicine*
+28:3670-3682.
 
 Kim HJ, Fay MP, Feuer EJ, Midthune DN (2000). Permutation tests for
 joinpoint regression with applications to cancer rates. *Statistics in

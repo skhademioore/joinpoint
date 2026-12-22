@@ -11,7 +11,9 @@ jp_compare(
   n_perm = 4499,
   seed = 7160,
   p_adjust = "none",
-  permute = c("nci", "all")
+  permute = c("nci", "all"),
+  aapc_pairs = c("rejected", "all"),
+  aapc_variance = NULL
 )
 }
 \arguments{
@@ -34,6 +36,14 @@ compared; the unadjusted p values are kept in \code{p_unadjusted}.}
 \code{"nci"} exchanges the residuals of the two groups at each time point
 with probability 1/2, \code{"all"} permutes them over groups and time points
 (the scheme of version 0.1.0). See the section on permutation.}
+
+\item{aapc_pairs}{Pairs whose AAPCs are compared: \code{"rejected"} (default),
+those whose test rejects the null hypothesis, or \code{"all"}, whatever the
+outcome of that test.}
+
+\item{aapc_variance}{Variance of the AAPCs in their comparison,
+\code{"first-last"} or \code{"nci"} (see \code{\link[=jp_control]{jp_control()}}); \code{NULL} uses the setting
+of the fit.}
 }
 \value{
 An object of class \code{jp_comparison}: a data frame with one row per
@@ -50,12 +60,33 @@ by-variables. The test is carried out with
 \code{K = max(K0, K1, K2)} joinpoints, where \code{K1} and \code{K2} are the numbers
 selected for each cohort and \code{K0} the number selected for the two cohorts
 fitted together under the null hypothesis. For each pair whose test
-rejects the null hypothesis (after any p value adjustment) the AAPCs of
-the two cohorts of a log-linear fit are compared by a z test of their
-difference in percentage points, with the delta method standard error
-that also gives its confidence interval, and parametric variances, also
-when the fit used empirical quantile intervals; these follow-up p values
-are not adjusted.
+rejects the null hypothesis (after any p value adjustment), or for every
+pair with \code{aapc_pairs = "all"}, the AAPCs of the two cohorts of a
+log-linear fit are compared. Equal AAPCs are equal average slopes on the
+log scale, so these are compared by a t test with the parametric AAPC
+variances (also when the fit used empirical quantile intervals) and
+Satterthwaite's degrees of freedom. The difference and its confidence
+interval are given in percentage points; the interval is the transformed
+interval of the log scale difference, so it contains zero exactly when the
+test does not reject. With \code{aapc_variance = "nci"} the comparison is the z
+test of the difference in percentage points with the variances of Clegg et
+al. (2009), as in the NCI Joinpoint program.
+}
+\details{
+The p values of the AAPC comparisons are not adjusted. The t test keeps
+its level approximately when the change of slope is clear; with weak
+changes it rejects true equality more often than the nominal level (up to
+about twice as often in simulations). By default the AAPCs are compared
+only after the first test has rejected; the error rate of the comparison
+after that step has not been established. \code{aapc_pairs = "all"} avoids it.
+
+The comparison of AAPCs assumes independent groups, which must not share
+people: a state and the whole nation are not independent, nor are a group
+and the total that contains it. Its error rates are then wrong. For linear trends over
+the same period Li and Tiwari (2008) show that a test that ignores the
+overlap is too conservative, so it misses differences; when the periods
+overlap only in part it can also reject too often. Compare a state with
+the rest of the nation instead.
 }
 \section{Permutation of the residuals}{
 
@@ -106,4 +137,8 @@ Comparability of segmented line regression models. Biometrics
 National Cancer Institute. Joinpoint Help System: Correlation in two
 series.
 \url{https://surveillance.cancer.gov/help/joinpoint/tech-help/frequently-asked-questions/correlation-in-two-series}
+
+Li Y, Tiwari RC (2008). Comparing trends in cancer rates across
+overlapping regions. Biometrics 64:1280-1286.
+\doi{10.1111/j.1541-0420.2008.01002.x}
 }

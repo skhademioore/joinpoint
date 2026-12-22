@@ -621,6 +621,7 @@ jp_report_source <- function(object, rds, title, author, model, plots,
     }
   }
   method <- switch(s$method, wbic = "the weighted BIC", bic = "the BIC",
+                   wbic_alt = "the weighted BIC with the smallest partial R^2^",
                    bic3 = "BIC3", mbic = "the modified BIC",
                    dds = "data dependent selection",
                    permutation = "the permutation test",

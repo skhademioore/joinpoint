@@ -21,7 +21,7 @@ joinpoint(
   vcov = NULL,
   kmin = 0,
   kmax = NULL,
-  method = c("wbic", "bic", "bic3", "mbic", "dds", "permutation", "lrt"),
+  method = c("wbic", "bic", "bic3", "mbic", "dds", "permutation", "lrt", "wbic_alt"),
   ci_method = NULL,
   covariates = NULL,
   continuous = FALSE,
@@ -100,11 +100,22 @@ uses the recommended maximum for the number of observations.}
 
 \item{method}{Model selection method: \code{"wbic"} (weighted BIC, default),
 \code{"bic"}, \code{"bic3"}, \code{"mbic"} (modified BIC), \code{"dds"} (data dependent
-selection) or \code{"permutation"} for least squares fits; \code{"wbic"},
-\code{"bic"}, \code{"bic3"} or \code{"lrt"} (sequential Monte Carlo likelihood ratio
-test) for Poisson and binomial fits. The modified BIC follows the NCI
-Joinpoint definition, which depends on the units of \code{y} and \code{x}. Two
-uses of the criteria go beyond the settings in which they were derived
+selection), \code{"permutation"} or \code{"wbic_alt"} for least squares fits;
+\code{"wbic"}, \code{"wbic_alt"}, \code{"bic"}, \code{"bic3"} or \code{"lrt"} (sequential Monte
+Carlo likelihood ratio test) for Poisson and binomial fits. The weighted
+BIC lies between BIC and BIC3, with the largest local partial R squared
+of the joinpoints as the weight of BIC3. \code{"wbic_alt"} uses the smallest
+instead (Kim et al. 2023, remark 4.3). It is less conservative and meant
+only for comparison with analyses that used the weighted BIC alternative
+of the NCI Joinpoint program, whose help does not give a formula. The
+National Center for Health Statistics reports that NCI does not
+generally recommend that method and that it performs worst of the
+data-driven BIC methods (Irimata et al. 2022). An unnecessary joinpoint
+has a small partial R squared, which lowers the weight and so the penalty
+of the larger model: with clear changes \code{"wbic_alt"} often selects too
+many joinpoints, more often than BIC. The modified BIC follows
+the NCI Joinpoint definition, which depends on the units of \code{y} and \code{x}.
+Two uses of the criteria go beyond the settings in which they were derived
 and validated: the weighted BIC of Poisson and binomial fits computes its
 weights from the working response and weights of the final iteratively
 reweighted least squares step, and with covariates or jumps the modified
@@ -129,7 +140,9 @@ exactly on an observed \code{x}, where the joinpoint is always found. A large
 change between two observations needs candidates there (\code{n_grid} in
 \code{\link[=jp_control]{jp_control()}}); otherwise the intervals can miss it. With
 \code{overdispersion = TRUE} and few observations they cover less, since
-normal quantiles ignore that the dispersion is estimated. Empirical
+normal quantiles ignore that the dispersion is estimated. The interval
+of an AAPC over several segments allows for the estimated joinpoints in
+every fit (see \code{aapc_variance} in \code{\link[=jp_control]{jp_control()}}). Empirical
 quantile intervals re-estimate the joinpoints in every resample. All
 intervals condition on the selected number of joinpoints.}
 
@@ -246,7 +259,12 @@ average annual percent change in trend analysis. Statistics in Medicine
 
 Kim HJ, Chen HS, Midthune D, et al. (2023). Data-driven choice of a model
 selection method in joinpoint regression. Journal of Applied Statistics
-50:1992-2013.
+50:1992-2013. \doi{10.1080/02664763.2022.2063265}
+
+Irimata KE, Bastian BA, Clarke TC, Curtin SC, Rui P (2022). Guidance for
+selecting model options in the National Cancer Institute Joinpoint
+Regression Software. Vital and Health Statistics 2(194).
+\doi{10.15620/cdc:118050}
 
 Hudson DJ (1966). Fitting segmented curves whose join points have to be
 estimated. Journal of the American Statistical Association 61:1097-1129.
