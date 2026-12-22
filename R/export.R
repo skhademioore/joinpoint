@@ -13,26 +13,127 @@
 #' prefix that this export does not write (tables that do not apply to this
 #' fit) are removed, so the directory always holds one consistent set.
 #'
+#' `format = "xlsx"` writes the same tables to one Excel workbook,
+#' `<prefix>.xlsx`, with one sheet per table (this needs the writexl
+#' package, not Excel). Missing values are empty cells there.
+#'
+#' @section Layout of the NCI Joinpoint software:
+#' `layout = "nci"` writes the files that the NCI Joinpoint software exports,
+#' for scripts and spreadsheets that read them: `Data`, `APC`, `AAPC`,
+#' `Model.Estimates`, `Model.Selection`, `Final.Selected.Model` and, for a
+#' jump model, `Jump.Model`, named `<prefix>.Export.<table>.txt`. The help
+#' system of the software describes the files and the choices offered here,
+#' but not their columns; names, order and meaning of the columns were taken
+#' from files exported by the software that its users
+#' published with their analyses. In particular:
+#'
+#' * Segments are numbered from 0. In `Data` the column `Model` holds the
+#'   modeled values and `Joinpoints` the number of joinpoints; an observation
+#'   on a joinpoint is marked in `Flag` and has no APC, and an asterisk
+#'   follows an APC that differs significantly from zero. Joinpoints between
+#'   observations are found in `Model.Estimates` only.
+#' * `Model.Selection` holds the sequence of tests for the permutation test
+#'   and the criteria of every model for the other methods. The number of
+#'   permutations includes the observed data. The modified BIC and the
+#'   measures of the data dependent selection have no known column.
+#'
+#' These columns are filled differently:
+#'
+#' * The covariances and correlations in `Model.Estimates` are those of the
+#'   intercept and slope of the segment of the row. In the published files
+#'   this holds for models without joinpoints; for others the values differ
+#'   and do not agree with the standard errors in the same row.
+#' * `Auto Corr` is `Uncorrelated` or the autocorrelation; how the software
+#'   writes the latter could not be confirmed. The same holds for the
+#'   `AAPC Index` of ranges other than `Full Range`, which has the range
+#'   name of [aapc()].
+#' * `#Param` and `DF` count the coefficient of a jump model.
+#' * Excluded observations are rows of `Data` with their modeled value.
+#' * Statistics that empirical quantile intervals do not have are missing.
+#' * Numbers have up to 15 significant digits unless `digits` is given; the
+#'   software writes the decimals chosen for its display.
+#'
+#' Results without a published example of their columns are left out, with a
+#' message: the data dependent selection, the minimum difference worth
+#' detecting, comparisons, clustering and the run summary, all of which the
+#' default layout has. Likelihood fits and covariates have no counterpart.
+#'
 #' @param object A `joinpoint` or `jp_cluster` object.
 #' @param dir Output directory (created if needed).
 #' @param prefix File name prefix, without a folder.
 #' @param model `"all"` (every fitted model) or `"final"`.
 #' @param comparison Optional result of [jp_compare()] to export with the
 #'   fit.
-#' @param sep Field separator.
+#' @param sep Field separator of text files, for example `","`, `";"` or
+#'   `"\t"`.
+#' @param layout `"joinpoint"`, the tables of this package, or `"nci"`, those
+#'   of the NCI Joinpoint software (see the section below).
+#' @param format `"txt"`, one text file per table, or `"xlsx"`, one Excel
+#'   workbook.
+#' @param missing Text for missing values in text files, for example `"."`
+#'   for SAS.
+#' @param eol Line ends of text files: `"native"` (those of this computer),
+#'   `"unix"` or `"windows"`.
+#' @param dec Decimal separator of text files, `"."` or `","`.
+#' @param digits Number of decimals, or `NULL` for full precision. Whole
+#'   numbers and values of the time variable are not affected.
+#' @param quote_labels With the NCI layout, put by-variable labels in quotes.
+#' @param flags With the NCI layout, the columns of `Data` that mark the
+#'   joinpoints (`"joinpoint"`) and give the final model (`"final"`); `NULL`
+#'   removes both.
+#' @param repeat_header With the NCI layout, repeat the variable names in
+#'   text files before each cohort.
 #' @return The paths of the written files, invisibly.
+#' @references National Cancer Institute. Joinpoint Help System: Exporting
+#'   Results to Text.
+#'   <https://surveillance.cancer.gov/help/joinpoint/viewing-results/exporting-results-from-joinpoint-output-item>
 #' @examples
 #' tb <- subset(us_mortality, cause == "Tuberculosis")
 #' fit <- joinpoint(tb, year, rate, kmax = 2, ci_method = "parametric")
 #' dir <- file.path(tempdir(), "joinpoint-example")
 #' files <- jp_export(fit, dir)
 #' basename(files)
+#' # Files as the NCI Joinpoint software writes them, for SAS
+#' nci <- jp_export(fit, dir, layout = "nci", missing = ".", sep = "\t")
+#' basename(nci)
 #' unlink(dir, recursive = TRUE)
 #' @export
 jp_export <- function(object, dir, prefix = "joinpoint",
                       model = c("all", "final"), comparison = NULL,
-                      sep = ",") {
+                      sep = ",", layout = c("joinpoint", "nci"),
+                      format = c("txt", "xlsx"), missing = "NA",
+                      eol = c("native", "unix", "windows"), dec = ".",
+                      digits = NULL, quote_labels = TRUE,
+                      flags = c("joinpoint", "final"),
+                      repeat_header = FALSE) {
   model <- match.arg(model)
+  layout <- match.arg(layout)
+  format <- match.arg(format)
+  eol <- match.arg(eol)
+  text <- function(v) is.character(v) && length(v) == 1L && !is.na(v)
+  if (!text(sep) || nchar(sep) != 1L || !text(missing) ||
+      !text(dec) || !dec %in% c(".", ",")) {
+    stop("`sep` must be one character, `missing` a text and `dec` \".\" or ",
+         "\",\".", call. = FALSE)
+  }
+  if (format == "txt" && sep == dec) {
+    stop("`sep` and `dec` must differ.", call. = FALSE)
+  }
+  if (!is.null(digits) &&
+      !(is.numeric(digits) && length(digits) == 1L && digits %in% 0:15)) {
+    stop("`digits` must be NULL or a whole number from 0 to 15.",
+         call. = FALSE)
+  }
+  if (!(isTRUE(quote_labels) || isFALSE(quote_labels)) ||
+      !(isTRUE(repeat_header) || isFALSE(repeat_header)) ||
+      !all(flags %in% c("joinpoint", "final"))) {
+    stop("`quote_labels` and `repeat_header` must be TRUE or FALSE and ",
+         "`flags` a choice of \"joinpoint\" and \"final\".", call. = FALSE)
+  }
+  if (format == "xlsx" && !requireNamespace("writexl", quietly = TRUE)) {
+    stop("Excel files need the package 'writexl'; install it with ",
+         "install.packages(\"writexl\").", call. = FALSE)
+  }
   cluster <- NULL
   if (inherits(object, "jp_cluster")) {
     cluster <- object
@@ -47,6 +148,78 @@ jp_export <- function(object, dir, prefix = "joinpoint",
     stop("`prefix` must be a file name without a folder.", call. = FALSE)
   }
   dir.create(dir, showWarnings = FALSE, recursive = TRUE)
+  num <- jp_num_text(digits, if (format == "xlsx") "." else dec)
+  tables <- if (layout == "nci") {
+    left_out <- c(
+      if (!is.null(comparison)) "comparisons",
+      if (!is.null(cluster)) "clustering",
+      if (object$settings$method == "dds") "data dependent selection",
+      if (isTRUE(object$settings$control$madwd > 0)) {
+        "minimum difference worth detecting"
+      }
+    )
+    if (length(left_out)) {
+      message("Not written in the NCI layout: ", toString(left_out),
+              ". Use layout = \"joinpoint\" for these results.")
+    }
+    jp_nci_tables(object, model, flags, num)
+  } else {
+    jp_export_tables(object, model, comparison, cluster)
+  }
+  stem <- if (layout == "nci") paste0(prefix, ".Export") else prefix
+  empty <- vapply(tables, is.null, logical(1))
+  # Text files of the NCI layout round their numbers when they are written.
+  # The table of joinpoints holds only values of the time variable.
+  if (layout == "joinpoint" || format == "xlsx") {
+    stat <- setdiff(names(tables)[!empty], "Joinpoints")
+    tables[stat] <- lapply(tables[stat], jp_set_decimals, digits,
+                           object$settings$x)
+  }
+  if (format == "xlsx") {
+    path <- file.path(dir, paste0(stem, ".xlsx"))
+    writexl::write_xlsx(tables[!empty], path)
+    return(invisible(path))
+  }
+  path_of <- function(names) file.path(dir, paste0(stem, ".", names, ".txt"))
+  stale <- path_of(names(tables)[empty])
+  unlink(stale[file.exists(stale)])
+  tables <- tables[!empty]
+  paths <- path_of(names(tables))
+  eol <- switch(eol, unix = "\n", windows = "\r\n",
+                native = if (.Platform$OS.type == "windows") "\r\n" else "\n")
+  for (i in seq_along(tables)) {
+    if (layout == "nci") {
+      jp_write_nci(tables[[i]], paths[i], object$by, object$settings$x, num,
+                   sep, missing, eol, quote_labels, repeat_header)
+    } else {
+      jp_write_text(tables[[i]], paths[i], sep, missing, eol, dec)
+    }
+  }
+  invisible(paths)
+}
+
+jp_write_text <- function(tab, path, sep, missing, eol, dec) {
+  # A binary connection writes the line ends as they are.
+  con <- file(path, "wb")
+  on.exit(close(con))
+  utils::write.table(tab, con, sep = sep, row.names = FALSE, quote = TRUE,
+                     na = missing, eol = eol, dec = dec)
+}
+
+# Rounds the statistics of a table, but not values of the time variable.
+jp_set_decimals <- function(tab, digits, x) {
+  if (is.null(digits)) {
+    return(tab)
+  }
+  exact <- c(jp_nci_exact(x), "x", "start", "end")
+  for (nm in setdiff(names(tab), exact)) {
+    if (is.double(tab[[nm]])) tab[[nm]] <- round(tab[[nm]], digits)
+  }
+  tab
+}
+
+# Every result table of the package; NULL for those that do not apply.
+jp_export_tables <- function(object, model, comparison, cluster) {
   ms <- model_selection(object)
   s <- object$settings
   s$control$eq_support <- jp_eq_support(s$control)
@@ -70,7 +243,7 @@ jp_export <- function(object, dir, prefix = "joinpoint",
                        covariance = as.vector(V)))
     }))
   }, model)
-  tables <- list(
+  list(
     Data = as.data.frame(object, model = model),
     APCs = apc(object, model),
     AAPCs = aapc(object, model),
@@ -97,15 +270,4 @@ jp_export <- function(object, dir, prefix = "joinpoint",
     Supplied.Covariance = if (!is.null(s$vcov)) as.data.frame(s$vcov),
     Run.Summary = settings
   )
-  stale <- file.path(dir, paste0(prefix, ".",
-                                 names(tables)[vapply(tables, is.null,
-                                                      logical(1))], ".txt"))
-  unlink(stale[file.exists(stale)])
-  tables <- tables[!vapply(tables, is.null, logical(1))]
-  paths <- file.path(dir, paste0(prefix, ".", names(tables), ".txt"))
-  for (i in seq_along(tables)) {
-    utils::write.table(tables[[i]], paths[i], sep = sep, row.names = FALSE,
-                       quote = TRUE)
-  }
-  invisible(paths)
 }

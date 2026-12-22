@@ -151,7 +151,7 @@ against; the package still needs its compiled code.
 | `jp_compare()` | Pairwise tests of parallelism and coincidence, AAPC comparisons |
 | `jp_cluster()`, `age_adjust()` | Clustering of age groups, regions or other groups; direct age adjustment |
 | `jp_save()`, `jp_report()` | Tables, figures and complete reports in document formats |
-| `jp_export()` | Every result table as delimited text |
+| `jp_export()` | Every result table as delimited text or an Excel workbook, also in the layout of the NCI Joinpoint software |
 | `autoplot()`, `plot_apc()`, `plot_aapc()`, `plot_models()`, `plot_selection()`, `plot_residuals()` | Figures |
 | `jp_interactive()` | Interactive figures |
 | `theme_joinpoint()`, `scale_color_joinpoint()`, `scale_fill_joinpoint()` | Theme and color scales of the figures |
