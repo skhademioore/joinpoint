@@ -188,6 +188,10 @@
   `jp_settings()` shows the roles and settings.
 * `age_adjust()` keeps the names of the time and by-variables when they are
   not valid R names.
+* `apc()`, `aapc()`, `joinpoints()` and `model_selection()` are S3 generics
+  with methods for `joinpoint` objects, so that other trend models can
+  provide them. Arguments and results for `joinpoint` objects do not change;
+  other objects get an error that says what is expected.
 
 # joinpoint 0.1.0
 

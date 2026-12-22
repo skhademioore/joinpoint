@@ -227,3 +227,20 @@ test_that("an export prefix cannot leave the folder", {
                "without a folder")
   expect_length(list.files(dir), 0)
 })
+
+test_that("the result functions are generic and refuse other objects", {
+  tb <- subset(us_mortality, cause == "Tuberculosis" & year >= 1960)
+  fit <- joinpoint(tb, year, rate, kmax = 1, ci_method = "parametric")
+  for (f in c("apc", "aapc", "joinpoints", "model_selection")) {
+    fun <- get(f, envir = asNamespace("joinpoint"))
+    expect_error(fun(lm(rate ~ year, tb)), paste0(f, ".*class \"lm\""))
+    # A misspelled argument is an error, not ignored.
+    expect_error(fun(fit, modle = 1), "Unused argument: modle")
+  }
+  expect_identical(apc(fit, 1), apc(fit, model = 1))
+  expect_identical(aapc(fit, 1, list(c(1970, 1980))),
+                   aapc(fit, ranges = c(1970, 1980), model = 1))
+  registerS3method("apc", "other_trend", function(object, ...) "other",
+                   envir = asNamespace("joinpoint"))
+  expect_identical(apc(structure(list(), class = "other_trend")), "other")
+})

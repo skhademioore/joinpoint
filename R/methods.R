@@ -37,6 +37,38 @@ jp_model_cols <- function(f, m) {
   )
 }
 
+# The result functions are generic; objects without a method get an error
+# that says what is expected.
+jp_no_method <- function(object, fun) {
+  stop("`", fun, "()` needs a fitted trend model, such as the result of ",
+       "joinpoint(), not an object of class ",
+       paste0("\"", class(object), "\"", collapse = ", "), ".", call. = FALSE)
+}
+
+#' @export
+apc.default <- function(object, ...) jp_no_method(object, "apc")
+
+#' @export
+aapc.default <- function(object, ...) jp_no_method(object, "aapc")
+
+#' @export
+joinpoints.default <- function(object, ...) jp_no_method(object, "joinpoints")
+
+#' @export
+model_selection.default <- function(object, ...) {
+  jp_no_method(object, "model_selection")
+}
+
+# A misspelled argument must not disappear in the dots of a method.
+jp_no_dots <- function(...) {
+  if (...length()) {
+    nm <- names(list(...))
+    stop("Unused argument", if (...length() > 1L) "s",
+         if (any(nzchar(nm))) paste0(": ", toString(nm[nzchar(nm)])), ".",
+         call. = FALSE)
+  }
+}
+
 #' Trend estimates from a joinpoint fit
 #'
 #' `apc()` returns the annual percent change of each segment (the slope of
@@ -66,12 +98,18 @@ jp_model_cols <- function(f, m) {
 #' model together, and their limits usually lie between two grid points; see
 #' `tau_interval` and `tau_limits` in [jp_control()].
 #'
+#' All three, like [model_selection()], are S3 generics, so that other kinds
+#' of trend model can provide them; the arguments below are those of the
+#' methods for `joinpoint` objects.
+#'
 #' @param object A `joinpoint` object.
 #' @param model `"final"` for the final selected model, a number of
 #'   joinpoints, or `"all"` for every fitted model.
 #' @param ranges Optional list of `c(start, end)` ranges; recomputes the
 #'   AAPC with parametric intervals for these ranges, clipped to the included
 #'   data.
+#' @param ... Arguments of the methods. The methods for `joinpoint` objects
+#'   take no others than those listed.
 #' @return A data frame with one row per segment, range or joinpoint and the
 #'   cohort keys.
 #' @references
@@ -85,8 +123,14 @@ jp_model_cols <- function(f, m) {
 #' apc(fit)
 #' aapc(fit)
 #' joinpoints(fit)
-apc <- function(object, model = "final") {
-  stopifnot(inherits(object, "joinpoint"))
+apc <- function(object, ...) {
+  UseMethod("apc")
+}
+
+#' @rdname apc
+#' @export
+apc.joinpoint <- function(object, model = "final", ...) {
+  jp_no_dots(...)
   jp_collect(object, function(f, m) {
     ms <- if (is.null(m)) f$models else list(m)
     do.call(rbind, lapply(ms, function(mm) cbind(jp_model_cols(f, mm), mm$apc)))
@@ -95,8 +139,14 @@ apc <- function(object, model = "final") {
 
 #' @rdname apc
 #' @export
-aapc <- function(object, model = "final", ranges = NULL) {
-  stopifnot(inherits(object, "joinpoint"))
+aapc <- function(object, ...) {
+  UseMethod("aapc")
+}
+
+#' @rdname apc
+#' @export
+aapc.joinpoint <- function(object, model = "final", ranges = NULL, ...) {
+  jp_no_dots(...)
   ctrl <- object$settings$control
   if (!is.null(ranges)) {
     if (!is.list(ranges)) ranges <- list(ranges)
@@ -123,8 +173,14 @@ aapc <- function(object, model = "final", ranges = NULL) {
 
 #' @rdname apc
 #' @export
-joinpoints <- function(object, model = "final") {
-  stopifnot(inherits(object, "joinpoint"))
+joinpoints <- function(object, ...) {
+  UseMethod("joinpoints")
+}
+
+#' @rdname apc
+#' @export
+joinpoints.joinpoint <- function(object, model = "final", ...) {
+  jp_no_dots(...)
   jp_collect(object, function(f, m) {
     ms <- if (is.null(m)) f$models else list(m)
     do.call(rbind, lapply(ms, function(mm) {
@@ -151,6 +207,7 @@ joinpoints <- function(object, model = "final") {
 #' of joinpoints within a fit but not fits with different adjustments.
 #'
 #' @param object A `joinpoint` object.
+#' @param ... Arguments of the methods; none for `joinpoint` objects.
 #' @return A list with data frames `criteria`, `tests`, `dds` and `madwd`
 #'   (the last three may be `NULL`), and `selected` with the selected number
 #'   of joinpoints per cohort.
@@ -159,8 +216,14 @@ joinpoints <- function(object, model = "final") {
 #' fit <- joinpoint(tb, year, rate, kmax = 2, ci_method = "parametric")
 #' model_selection(fit)$criteria
 #' @export
-model_selection <- function(object) {
-  stopifnot(inherits(object, "joinpoint"))
+model_selection <- function(object, ...) {
+  UseMethod("model_selection")
+}
+
+#' @rdname model_selection
+#' @export
+model_selection.joinpoint <- function(object, ...) {
+  jp_no_dots(...)
   crit <- jp_collect(object, function(f, m) {
     tab <- f$criteria
     tab$df <- vapply(f$models, function(mm) {

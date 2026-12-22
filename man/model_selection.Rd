@@ -2,12 +2,17 @@
 % Please edit documentation in R/methods.R
 \name{model_selection}
 \alias{model_selection}
+\alias{model_selection.joinpoint}
 \title{Model selection results}
 \usage{
-model_selection(object)
+model_selection(object, ...)
+
+\method{model_selection}{joinpoint}(object, ...)
 }
 \arguments{
 \item{object}{A \code{joinpoint} object.}
+
+\item{...}{Arguments of the methods; none for \code{joinpoint} objects.}
 }
 \value{
 A list with data frames \code{criteria}, \code{tests}, \code{dds} and \code{madwd}
