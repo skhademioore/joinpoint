@@ -344,6 +344,18 @@ jp_fit_cohort <- function(d, spec, cohort_index = 1L) {
         m$joinpoints, m, x, y, S, cand, cons, extra,
         jp_tau_crit(m, ctrl$alpha_joinpoint, ctrl$tau_interval), ctrl
       )
+    } else if (m$k && method_i == "parametric" && !isFALSE(m$converged) &&
+               !identical(ctrl$tau_limits, "nci")) {
+      m$joinpoints <- jp_tau_limits(
+        m$joinpoints, m, x, cand,
+        jp_tau_crit(m, ctrl$alpha_joinpoint, ctrl$tau_interval),
+        ctrl,
+        if (glm) {
+          jp_deviance_beside(x, gd, spec$family, m$k, extra)
+        } else {
+          jp_sse_beside(x, y, S, m$k, extra, ctrl$engine)
+        }
+      )
     }
     if (is.null(m$jump)) {
       m$jump_table <- jp_cr_table(spec$comparability_ratio, spec$cr_variance,

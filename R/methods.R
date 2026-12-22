@@ -62,6 +62,10 @@ jp_model_cols <- function(f, m) {
 #' estimable, or when the range includes a jump that cannot be separated from
 #' a joinpoint next to it.
 #'
+#' The parametric intervals of `joinpoints()` hold for all joinpoints of the
+#' model together, and their limits usually lie between two grid points; see
+#' `tau_interval` and `tau_limits` in [jp_control()].
+#'
 #' @param object A `joinpoint` object.
 #' @param model `"final"` for the final selected model, a number of
 #'   joinpoints, or `"all"` for every fitted model.

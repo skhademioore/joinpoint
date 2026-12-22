@@ -161,11 +161,11 @@ jp_aapc_table <- function(model, ranges, alpha, ci_method, eq = NULL,
 # Q(x, j, k) <= Q_k (1 + k F / (n - p)), F = F(1 - alpha; k, n - p), where
 # Q(x, j, k) is the minimum SSE with the j-th joinpoint at x, Q_k its minimum
 # and p = 2k + 2 plus any jump and covariate coefficients; it is reported as
-# the range of the accepted candidates and the estimate; for continuous
-# joinpoints the limits are then located inside the gaps
-# (jp_continuous_limits). Fits without a maximum likelihood estimate get
-# no interval. The "literal"
-# variant Q_k (1 + k / (n - p)) F is far more conservative. For Poisson and
+# the range of the accepted candidates and the estimate; the limits are then
+# located between the candidates (jp_tau_limits, for continuous joinpoints
+# jp_continuous_limits). Fits without a maximum likelihood estimate get
+# no interval. The "literal" cutoff Q_k (1 + k / (n - p)) F is the formula
+# printed in the help of the NCI Joinpoint software. For Poisson and
 # binomial fits Q is the profile deviance, and candidates within
 # phi * chi-square(1 - alpha; k) of its minimum are accepted, or within
 # phi * k * F(1 - alpha; k, df) when phi is estimated on df degrees of freedom.

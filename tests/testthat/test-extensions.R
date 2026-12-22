@@ -86,7 +86,8 @@ test_that("the likelihood search finds the maximum where reweighting failed", {
   d <- data.frame(x = 1:15, pop = 100,
                   cnt = c(93, 4, 6, 49, 6, 23, 22, 9, 2, 11, 90, 4, 197, 3, 0))
   f <- joinpoint(d, x, count = cnt, population = pop, family = "poisson",
-                 kmin = 1, kmax = 1, method = "bic")
+                 kmin = 1, kmax = 1, method = "bic",
+                 control = jp_control(tau_limits = "nci"))
   m <- f$fits[[1]]$models[["1"]]
   dev <- sapply(3:13, function(a) {
     glm.fit(cbind(1, d$x, pmax(d$x - a, 0)), d$cnt, offset = log(d$pop),
@@ -94,8 +95,8 @@ test_that("the likelihood search finds the maximum where reweighting failed", {
   })
   expect_equal(m$tau, 13)
   expect_equal(m$sse, min(dev), tolerance = 1e-8)
-  # The joinpoint interval holds the candidates within the chi-square
-  # cutoff of the profile deviance.
+  # The joinpoint interval on the grid holds the candidates within the
+  # chi-square cutoff of the profile deviance.
   j <- joinpoints(f)
   ok <- (3:13)[dev - min(dev) <= qchisq(0.95, 1)]
   expect_equal(c(j$lower, j$upper), range(ok))
@@ -375,7 +376,7 @@ test_that("all intervals use the degrees of freedom of the dispersion", {
   fit <- function(...) {
     joinpoint(d, x, count = cnt, population = pop, family = "poisson",
               kmax = 2, method = "bic", covariates = ~ z, jump = 5,
-              control = jp_control(aapc_last = 5), ...)
+              control = jp_control(aapc_last = 5, tau_limits = "nci"), ...)
   }
   fq <- fit(overdispersion = TRUE)
   f1 <- fit()

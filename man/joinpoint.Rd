@@ -158,7 +158,8 @@ joinpoints at observations or inside the gaps between them is examined,
 so the least squares solution is exact. Placements are those allowed by
 the placement rules and their limits, in which an observation on a
 joinpoint counts toward one of its two segments. The limits of the
-parametric joinpoint intervals are located inside the gaps. Available
+parametric joinpoint intervals are located inside the gaps, whatever
+the \code{tau_limits} of \code{\link[=jp_control]{jp_control()}}. Available
 for least squares fits with parametric intervals and selection by a
 criterion; \code{n_grid} is not used.}
 

@@ -164,7 +164,7 @@ independent computations:
   listed in the test); and the selections of its permutation test;
 - the prepregnancy BMI analysis of Khademioore et al. (2026, Table 4): the
   BIC values, the joinpoint and its interval (with
-  `tau_interval = "literal"`), the slopes, the segment p values and the
+  `tau_interval = "literal"` and `tau_limits = "nci"`), the slopes, the segment p values and the
   slope change with its p value;
 - brute force maximum likelihood for Poisson and binomial fits, fine grids
   for continuous joinpoints, and `lm()` for covariate adjustment.

@@ -58,8 +58,12 @@ segments. The AAPC on the log scale is the difference of the fitted trend at
 the two ends of the range divided by its length, so its standard error comes
 from the first and the last segment alone, again with t quantiles (Kim et al.
 2017). The interval of a joinpoint location
-collects the candidate locations whose best fit is close enough to the
-overall best (Lerman 1980). Parametric intervals can be too narrow for short
+collects the locations whose best fit is close enough to the overall best
+(Lerman 1980), for all joinpoints of the model together. The joinpoints are
+estimated at observed years, but a trend can change between two of them, so
+the limits are located between the years, where the fit stops being close
+enough. `jp_control(tau_limits = "nci")` keeps to the years themselves.
+Parametric intervals can be too narrow for short
 segments (Kim et al. 2022), for small changes of slope and for AAPCs over a
 short range around a joinpoint. The **empirical quantile** method,
 the package default, resamples the residuals, refits the whole model

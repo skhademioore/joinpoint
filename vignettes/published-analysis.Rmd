@@ -77,18 +77,20 @@ est[est$parameter == "Slope 2 - Slope 1", c("estimate", "se", "p_value")]
 joinpoints(fit)
 ```
 
-The package offers two parametric intervals for the joinpoint location.
-The default contains the candidate years whose best fit with the joinpoint
-there has a residual sum of squares within `Q (1 + k F / (n - p))` of the
-minimum `Q` (Lerman 1980), with `F` the 95% quantile of the F distribution
-on `k` and `n - p` degrees of freedom. The conservative variant,
-`Q (1 + k / (n - p)) F`, multiplies the whole bracket by `F` and gives a
-wider interval:
+The default interval for the joinpoint location contains the locations whose
+best fit with the joinpoint there has a residual sum of squares of at most
+`Q (1 + k F / (n - p))`, with `Q` the minimum (Lerman 1980) and `F` the 95%
+quantile of the F distribution on `k` and `n - p` degrees of freedom. Its
+limits may lie between two years. The help of the NCI Joinpoint software
+prints the formula `Q (1 + k / (n - p)) F`, which multiplies the whole
+bracket by `F`, and collects the accepted years themselves. That combination
+gives the published interval:
 
 ```{r}
 fit_lit <- joinpoint(mb, year, mean_bmi, se = se, log = FALSE, kmax = 2,
                      method = "bic", ci_method = "parametric",
-                     control = jp_control(tau_interval = "literal"))
+                     control = jp_control(tau_interval = "literal",
+                                          tau_limits = "nci"))
 joinpoints(fit_lit)[, c("estimate", "lower", "upper")]
 ```
 
@@ -115,7 +117,8 @@ knitr::kable(data.frame(
           collapse = ", "),
     sprintf("%.3f (%.3f)", chg$estimate, chg$p_value),
     paste(ci(a), collapse = ", "),
-    sprintf("%s-%s; variant %s-%s", j$lower, j$upper, jl$lower, jl$upper)
+    sprintf("%.1f-%.1f; printed formula %s-%s", j$lower, j$upper, jl$lower,
+            jl$upper)
   )
 ))
 ```

@@ -59,9 +59,19 @@
 #'   A warning is given in every case. A `kmin` above the feasible maximum
 #'   is never lowered: the cohort is left out with a warning (the call fails
 #'   if no cohort remains).
-#' @param tau_interval Parametric interval of joinpoint locations:
-#'   `"lerman"` (Lerman 1980) or the more conservative `"literal"` variant
-#'   `Q (1 + k / (n - p)) F`, which reproduces some published intervals.
+#' @param tau_interval Cutoff of the parametric interval of joinpoint
+#'   locations. A location is accepted when the best fit with the joinpoint
+#'   there has a residual sum of squares of at most
+#'   `Q (1 + k F / (n - p))` (`"lerman"`, Lerman 1980), where `Q` is the
+#'   minimum, `k` the number of joinpoints, `p` the number of parameters
+#'   (joinpoints included) and `F` the quantile of the F distribution on `k`
+#'   and `n - p` degrees of freedom. `"literal"` uses
+#'   `Q (1 + k / (n - p)) F`, the formula as printed in the help of the NCI
+#'   Joinpoint software; it multiplies the whole bracket by `F` and gives
+#'   wider intervals. Either cutoff allows for all `k` locations together, so
+#'   the intervals of one model are simultaneous: with several joinpoints
+#'   each interval is wider than one for that joinpoint alone. See
+#'   `tau_limits` for where the limits lie.
 #' @param time_budget Approximate computing time, in seconds, allowed for
 #'   the exhaustive search when `kmax` is left to its recommended value. The
 #'   recommended maximum is lowered, with a message, when the search (with
@@ -97,6 +107,19 @@
 #'   samples and that of a short range around a joinpoint in 86 to 97%, least
 #'   with weak changes of slope. When weak changes are missed by the
 #'   selection, any interval covers less.
+#' @param tau_limits Limits of the parametric interval of joinpoint
+#'   locations when joinpoints are estimated on the grid. `"between"`: each
+#'   limit lies where the residual sum of squares (deviance) crosses the
+#'   cutoff, in general between the outermost accepted grid point and its
+#'   neighbor; if the whole gap between them is accepted and a joinpoint may
+#'   lie in it, the limit is that neighbor. `"nci"`: the outermost accepted
+#'   grid points themselves, as the help of the NCI Joinpoint software
+#'   describes. When the trend changes between two observations the latter is
+#'   too short: in simulations with one such change the 95% interval covered
+#'   92 to 99% with `"between"` and 4 to 93% with `"nci"`, least for sharp
+#'   changes, where it often consists of a single year. The estimates do not
+#'   depend on this choice, nor do empirical intervals and continuous
+#'   joinpoints.
 #' @return A list of class `jp_control`.
 #' @references Besag J, Clifford P (1991). Sequential Monte Carlo p-values.
 #'   Biometrika 78:301-304.
@@ -129,12 +152,14 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
                        infeasible = c("reduce", "recommended", "skip"),
                        tau_interval = c("lerman", "literal"),
                        time_budget = 60, engine = c("compiled", "R"),
-                       aapc_variance = c("first-last", "nci")) {
+                       aapc_variance = c("first-last", "nci"),
+                       tau_limits = c("between", "nci")) {
   seed_mode <- match.arg(seed_mode)
   engine <- match.arg(engine)
   infeasible <- match.arg(infeasible)
   tau_interval <- match.arg(tau_interval)
   aapc_variance <- match.arg(aapc_variance)
+  tau_limits <- match.arg(tau_limits)
   whole <- function(v, lo, hi) {
     length(v) == 1L && is.finite(v) && v == round(v) && v >= lo && v <= hi
   }
@@ -174,7 +199,8 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
     "n_exceed", "perm_seed", "n_resample", "eq_seed", "eq_final_only", "seed_mode",
     "alpha_apc", "alpha_aapc", "alpha_joinpoint", "alpha_jump", "aapc_full",
     "aapc_last", "aapc_ranges", "madwd", "dds_cutoffs", "infeasible",
-    "tau_interval", "time_budget", "engine", "aapc_variance"
+    "tau_interval", "time_budget", "engine", "aapc_variance",
+    "tau_limits"
   )], class = "jp_control")
 }
 
@@ -290,7 +316,8 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
 #'   so the least squares solution is exact. Placements are those allowed by
 #'   the placement rules and their limits, in which an observation on a
 #'   joinpoint counts toward one of its two segments. The limits of the
-#'   parametric joinpoint intervals are located inside the gaps. Available
+#'   parametric joinpoint intervals are located inside the gaps, whatever
+#'   the `tau_limits` of [jp_control()]. Available
 #'   for least squares fits with parametric intervals and selection by a
 #'   criterion; `n_grid` is not used.
 #' @param overdispersion For Poisson and binomial fits, estimate a
