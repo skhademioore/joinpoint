@@ -1005,6 +1005,6 @@ jp_reserved_names <- c(
   "test_statistic", "reason", "null", "alternative", "alpha", "reject",
   "simulations", "group1", "group2", "test", "k_null", "k_group1",
   "k_group2", "df1", "df2", "result", "p_unadjusted", "aapc1", "aapc2",
-  "difference", "confounded", "Trend", "Period", "Joinpoints", "Model",
-  "Final", "p"
+  "difference", "confounded", "horizon", "count_lower", "count_upper",
+  "Trend", "Period", "Joinpoints", "Model", "Final", "p"
 )

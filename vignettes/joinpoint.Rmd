@@ -187,4 +187,5 @@ unlink(folder, recursive = TRUE)
   coding.
 - `vignette("clustering")` finds age groups that share a trend.
 - `vignette("extensions")` fits Poisson and logistic joinpoint models,
-  adjusts for seasonality and estimates joinpoints between observations.
+  adjusts for seasonality, estimates joinpoints between observations and
+  projects trends a few years ahead.

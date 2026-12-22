@@ -19,7 +19,8 @@ jp_export(
   digits = NULL,
   quote_labels = TRUE,
   flags = c("joinpoint", "final"),
-  repeat_header = FALSE
+  repeat_header = FALSE,
+  projection = NULL
 )
 }
 \arguments{
@@ -63,6 +64,9 @@ removes both.}
 
 \item{repeat_header}{With the NCI layout, repeat the variable names in
 text files before each cohort.}
+
+\item{projection}{Optional result of \code{\link[=jp_project]{jp_project()}} to export with the
+fit.}
 }
 \value{
 The paths of the written files, invisibly.
@@ -73,7 +77,7 @@ file per table: data and modeled values, APCs, AAPCs, joinpoint
 locations, model estimates, model selection (criteria, permutation tests,
 data dependent selection, MADWD and the final selected models with their
 search limits), coefficient covariances, jump estimates, pairwise and
-AAPC comparisons, clustering tables, skipped cohorts, the centered
+AAPC comparisons, projections, clustering tables, skipped cohorts, the centered
 covariate design, a supplied covariance matrix and every setting of the
 run. \code{saveRDS()} keeps the complete fitted object.
 }

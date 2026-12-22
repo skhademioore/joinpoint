@@ -20,7 +20,7 @@
 #' need the static figures ([autoplot()][autoplot.joinpoint] and the other
 #' plot functions).
 #'
-#' @param x A `joinpoint` object, or a ggplot made by one of the plot
+#' @param x A `joinpoint` object, a projection from [jp_project()], or a ggplot made by one of the plot
 #'   functions of the package with `interactive = TRUE` (and possibly
 #'   modified, for example with further labels or theme settings).
 #' @param plot The figure drawn from a `joinpoint` object: `"trend"`
@@ -59,8 +59,10 @@ jp_interactive <- function(x, plot = c("trend", "apc", "aapc", "selection"),
       aapc = plot_aapc(x, ..., interactive = TRUE),
       selection = plot_selection(x, ..., interactive = TRUE)
     )
+  } else if (inherits(x, "jp_projection")) {
+    x <- autoplot.jp_projection(x, ..., interactive = TRUE)
   } else if (!inherits(x, "ggplot")) {
-    stop("`x` must be a joinpoint fit or a ggplot.", call. = FALSE)
+    stop("`x` must be a projection, a joinpoint fit or a ggplot.", call. = FALSE)
   }
   if (!is.numeric(zoom) || length(zoom) != 1L || is.na(zoom) || zoom < 1) {
     stop("`zoom` must be a number of at least 1.", call. = FALSE)

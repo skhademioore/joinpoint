@@ -15,7 +15,7 @@ jp_interactive(
 )
 }
 \arguments{
-\item{x}{A \code{joinpoint} object, or a ggplot made by one of the plot
+\item{x}{A \code{joinpoint} object, a projection from \code{\link[=jp_project]{jp_project()}}, or a ggplot made by one of the plot
 functions of the package with \code{interactive = TRUE} (and possibly
 modified, for example with further labels or theme settings).}
 
