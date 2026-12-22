@@ -237,3 +237,83 @@ test_that("a comparison without common AAPC ranges keeps its test", {
   cmp <- jp_compare(f, n_perm = 99)
   expect_true(is.finite(cmp$p_value))
 })
+
+pair_data <- function(n, slope = 0, level = 1, seed = 2) {
+  set.seed(seed)
+  x <- seq_len(n)
+  rbind(data.frame(g = "a", x, y = 5 + .2 * x + rnorm(n)),
+        data.frame(g = "b", x, y = 5 + level + (.2 + slope) * x + rnorm(n)))
+}
+
+test_that("the permutation within time points exchanges pairs only", {
+  e <- c(1:6, 101:106)
+  E <- joinpoint:::jp_with_seed(1, joinpoint:::jp_permute_pair(e, 400, "nci"))
+  expect_equal(dim(E), c(12L, 400L))
+  # Every time point keeps its two residuals, one in each group.
+  expect_true(all(E[1:6, ] + E[7:12, ] == e[1:6] + e[7:12]))
+  expect_true(all(E[1:6, ] == e[1:6] | E[1:6, ] == e[7:12]))
+  # Each pair is swapped about half of the time, independently of the others.
+  swapped <- E[1:6, ] > 100
+  expect_true(all(abs(rowMeans(swapped) - .5) < .12))
+  expect_gt(nrow(unique(t(swapped))), 55)
+  # The other scheme moves residuals across time points as well.
+  A <- joinpoint:::jp_with_seed(1, joinpoint:::jp_permute_pair(e, 50, "all"))
+  expect_true(all(apply(A, 2, sort) == sort(e)))
+  expect_false(all(A[1:6, ] + A[7:12, ] == e[1:6] + e[7:12]))
+})
+
+test_that("permuting over groups and time keeps the original draws", {
+  e <- sin(1:10)
+  E <- joinpoint:::jp_with_seed(7, joinpoint:::jp_permute_pair(e, 3, "all"))
+  ref <- joinpoint:::jp_with_seed(7, sapply(1:3, function(b) e[sample.int(10)]))
+  expect_equal(E, ref)
+})
+
+test_that("the coincidence p value within time points matches enumeration", {
+  # With equal variances and no joinpoint the test is the exact sign flip
+  # test of the differences: all 2^n arrangements of the data are compared.
+  n <- 8
+  d <- pair_data(n, level = .9, seed = 5)
+  f <- L(d, by = "g", kmax = 0)
+  y1 <- d$y[1:n]
+  y2 <- d$y[n + 1:n]
+  x <- 1:n
+  rss <- function(y, x) sum(lm.fit(cbind(1, x), y)$residuals^2)
+  stat <- function(s) {
+    a <- ifelse(s, y2, y1)
+    b <- ifelse(s, y1, y2)
+    rss(c(a, b), c(x, x)) / (rss(a, x) + rss(b, x))
+  }
+  all_s <- as.matrix(expand.grid(rep(list(c(FALSE, TRUE)), n)))
+  t_all <- apply(all_s, 1, stat)
+  t0 <- stat(rep(FALSE, n))
+  exact <- mean(t_all >= t0 * (1 - 1e-8))
+  # Swapping every pair gives the observed statistic again.
+  expect_equal(stat(rep(TRUE, n)), t0)
+  p <- jp_compare(f, "coincidence", n_perm = 4000, permute = "nci")$p_value
+  expect_lt(abs(p - exact), 5 * sqrt(exact * (1 - exact) / 4000))
+})
+
+test_that("both permutation schemes see the same statistic", {
+  f <- L(pair_data(15, slope = .6), by = "g", kmax = 1)
+  w <- jp_compare(f, n_perm = 199, permute = "nci")
+  a <- jp_compare(f, n_perm = 199, permute = "all")
+  expect_equal(w$statistic, a$statistic)
+  expect_true(w$p_value < .05 && a$p_value < .05)
+  expect_equal(attr(w, "permute"), "nci")
+  expect_output(print(w), "within time points")
+  expect_output(print(a), "over groups and time points")
+  expect_equal(jp_compare(f, n_perm = 199, permute = "nci")$p_value,
+               w$p_value)
+  expect_error(jp_compare(f, n_perm = 9, permute = "group"), "nci")
+})
+
+test_that("too few time points for the permutation within them are reported", {
+  short <- L(pair_data(5, slope = 3), by = "g", kmax = 0)
+  expect_warning(p <- jp_compare(short, n_perm = 999, permute = "nci"),
+                 "5 time points")
+  expect_gt(p$p_value, .03)
+  expect_no_warning(jp_compare(short, n_perm = 99, permute = "all"))
+  expect_no_warning(jp_compare(L(pair_data(6), by = "g", kmax = 0),
+                               n_perm = 99, permute = "nci"))
+})
