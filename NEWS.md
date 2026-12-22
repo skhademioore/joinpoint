@@ -206,6 +206,12 @@
   the boundary of Fay, Kim and Hachey (2007) and Kim (2010), with valid p
   values at the stopping point. The default, `"none"`, still runs all
   `n_perm` simulations.
+* Least squares fits keep a joinpoint among observations that lie extremely
+  close together compared with the rest of the series (by a factor of about
+  1e7 or more). The search found such a joinpoint, but the fit of version
+  0.1.0 left it out.
+* Printed Poisson and binomial fits no longer say that their intervals are
+  conditional on the estimated joinpoint locations.
 
 # joinpoint 0.1.0
 
