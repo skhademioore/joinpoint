@@ -72,6 +72,26 @@ test_that("models, levels and missing joinpoints are handled", {
   expect_error(generics::tidy(clash), "Rename the by-variable")
 })
 
+test_that("the level of the fit is accepted for every kind of estimate", {
+  lev <- c(apc = 0.9, aapc = 0.8, joinpoints = 0.99)
+  f <- joinpoint(two, year, rate, by = "cause", kmax = 2,
+                 ci_method = "parametric",
+                 control = jp_control(alpha_apc = 0.1, alpha_aapc = 0.2,
+                                      alpha_joinpoint = 0.01))
+  for (w in names(lev)) {
+    expect_equal(generics::tidy(f, what = w, conf.level = lev[[w]]),
+                 generics::tidy(f, what = w))
+    expect_error(generics::tidy(f, what = w, conf.level = 0.95),
+                 paste("level of the fit,", lev[[w]]))
+  }
+  # Limits of the coefficients are computed for the level asked for
+  expect_equal(generics::tidy(f, what = "coefficients", conf.level = 0.9),
+               generics::tidy(f, what = "coefficients"))
+  co <- generics::tidy(f, what = "coefficients", conf.level = 0.95)
+  expect_equal(co$conf.high,
+               co$estimate + stats::qt(0.975, co$df) * co$std.error)
+})
+
 test_that("glance() has one row per series", {
   g <- generics::glance(fit)
   crit <- model_selection(fit)$criteria
@@ -136,7 +156,14 @@ test_that("comparisons and clusters have tidy() methods", {
   ref <- attr(cmp, "aapc")
   expect_equal(a$estimate, ref$difference)
   expect_equal(a$estimate, a$estimate1 - a$estimate2)
-  expect_equal(a$estimate / a$std.error, ref$statistic)
+  # Never derived from the statistic, which may be on another scale
+  expect_equal(a$std.error, if (is.null(ref$se)) NA_real_ else ref$se)
+  attr(cmp, "aapc")$se <- 0.25
+  expect_equal(generics::tidy(cmp, what = "aapc")$std.error, 0.25)
+  expect_equal(generics::tidy(cmp, what = "aapc", conf.level = 0.95)$conf.low,
+               ref$lower)
+  expect_error(generics::tidy(cmp, what = "aapc", conf.level = 0.9),
+               "level of the fit")
   d <- expand.grid(year = 2000:2011, age = c("1", "2"))
   d$p <- 1e5
   d$n <- 200 + (seq_len(nrow(d)) * 7) %% 13

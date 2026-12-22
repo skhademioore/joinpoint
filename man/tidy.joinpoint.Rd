@@ -53,7 +53,8 @@ the fit of the cluster rates.}
 \value{
 A data frame. For the result of \code{\link[=jp_compare]{jp_compare()}}, the p value
 adjusted for multiple comparisons, if any, is \code{adj.p.value}, and
-\code{p.value} is the unadjusted one. For the result of \code{\link[=jp_cluster]{jp_cluster()}}, the
+\code{p.value} is the unadjusted one; the \code{std.error} of an AAPC difference
+is missing when the comparison does not store it. For the result of \code{\link[=jp_cluster]{jp_cluster()}}, the
 estimates of the age adjusted rates of the clusters.
 }
 \description{
@@ -74,7 +75,7 @@ by-variables come first, with one set of rows per series.
 
 Estimates and confidence limits are those of \code{\link[=apc]{apc()}}, \code{\link[=aapc]{aapc()}} and
 \code{\link[=joinpoints]{joinpoints()}}. The limits have the confidence levels chosen in the fit
-(\code{alpha_apc}, \code{alpha_aapc} and \code{alpha_tau} of \code{\link[=jp_control]{jp_control()}}). The
+(\code{alpha_apc}, \code{alpha_aapc} and \code{alpha_joinpoint} of \code{\link[=jp_control]{jp_control()}}). The
 \code{std.error} is on the scale of the estimate: for a percent change it is
 the delta method standard error, \code{100 * exp(b)} times the standard error
 of the slope \code{b}, while the test statistic and the limits come from the

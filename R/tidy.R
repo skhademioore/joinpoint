@@ -19,7 +19,7 @@
 #'
 #' Estimates and confidence limits are those of [apc()], [aapc()] and
 #' [joinpoints()]. The limits have the confidence levels chosen in the fit
-#' (`alpha_apc`, `alpha_aapc` and `alpha_tau` of [jp_control()]). The
+#' (`alpha_apc`, `alpha_aapc` and `alpha_joinpoint` of [jp_control()]). The
 #' `std.error` is on the scale of the estimate: for a percent change it is
 #' the delta method standard error, `100 * exp(b)` times the standard error
 #' of the slope `b`, while the test statistic and the limits come from the
@@ -62,7 +62,8 @@
 #'   the fit of the cluster rates.
 #' @return A data frame. For the result of [jp_compare()], the p value
 #'   adjusted for multiple comparisons, if any, is `adj.p.value`, and
-#'   `p.value` is the unadjusted one. For the result of [jp_cluster()], the
+#'   `p.value` is the unadjusted one; the `std.error` of an AAPC difference
+#'   is missing when the comparison does not store it. For the result of [jp_cluster()], the
 #'   estimates of the age adjusted rates of the clusters.
 #' @seealso [apc()], [model_selection()], [as.data.frame.joinpoint()]
 #' @examplesIf requireNamespace("generics", quietly = TRUE)
@@ -84,7 +85,7 @@ tidy.joinpoint <- function(x, what = c("apc", "aapc", "joinpoints",
   what <- match.arg(what)
   ctrl <- x$settings$control
   alpha <- switch(what, apc = ctrl$alpha_apc, aapc = ctrl$alpha_aapc,
-                  joinpoints = ctrl$alpha_tau)
+                  joinpoints = ctrl$alpha_joinpoint)
   # The coefficients have no stored limits: any level can be computed.
   if (what == "coefficients") {
     alpha <- if (is.null(conf.level)) ctrl$alpha_apc else 1 - conf.level
@@ -289,9 +290,9 @@ tidy.jp_comparison <- function(x, what = c("test", "aapc"), conf.int = TRUE,
   by <- seq_len(match("group2", names(d)))
   if (what == "aapc") {
     jp_check_level(conf.level, attr(x, "object")$settings$control$alpha_aapc)
-    # A difference of zero has the statistic zero, which leaves its
-    # standard error open.
-    se <- ifelse(d$statistic == 0, NA_real_, d$difference / d$statistic)
+    # Only a stored standard error is that of the difference in percentage
+    # points: the test statistic may belong to another scale.
+    se <- if (is.null(d$se)) NA_real_ else d$se
     out <- data.frame(
       d[by], term = d$range, estimate = d$difference, estimate1 = d$aapc1,
       estimate2 = d$aapc2, std.error = se, statistic = d$statistic,
