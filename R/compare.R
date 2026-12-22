@@ -255,6 +255,9 @@ jp_compare_pair <- function(object, i1, i2, type, alpha, n_perm, seed,
   kmin <- min(f1$kmin, f2$kmin)
   null_models <- jp_light_models(x, y, S, cand, cons, kmin, kmax, extra,
                                  ctrl$engine)
+  if (isTRUE(object$settings$known_variance)) {
+    S <- jp_known_variance(S, object$settings$variance_df)
+  }
   k0 <- jp_light_select(x, y, S, null_models, method, ctrl, cand, cons, extra,
                         seed)
   K <- min(max(k0, f1$k_selected, f2$k_selected),

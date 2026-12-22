@@ -179,6 +179,64 @@ test_that("known variances fix the scale of the model", {
   expect_error(fit(known_variance = TRUE, variance_df = 0), "at least 1")
 })
 
+test_that("a known variance is used for jumps and by all output functions", {
+  set.seed(3)
+  x <- 1:20
+  J <- as.numeric(x > 14)
+  z <- rnorm(20)
+  s <- seq(.04, .08, length.out = 20)
+  y <- 2 + .03 * x - .1 * pmax(x - 6, 0) + .15 * J + .1 * z + rnorm(20, sd = s)
+  d <- data.frame(x, z, y = exp(y), s = s * exp(y))
+  fit <- function(...) {
+    joinpoint(d, x, y, se = s, jump = 14, covariates = ~z, kmax = 1,
+              known_variance = TRUE, ...)
+  }
+  # Smallest weighted SSE over the placements, with the jump fixed.
+  sse <- function(g) {
+    min(vapply(3:18, function(t) {
+      deviance(lm(y - g * J ~ x + pmax(x - t, 0) + z, weights = 1 / s^2))
+    }, numeric(1)))
+  }
+  for (df in c(Inf, 12)) {
+    f <- fit(variance_df = df)
+    m <- f$fits[[1]]$models[["1"]]
+    j <- jump_estimates(f, 1)
+    expect_equal(sse(j$lower[1]), m$sse + qf(.95, 1, df), tolerance = 1e-5)
+    expect_equal(sse(j$upper[1]), m$sse + qf(.95, 1, df), tolerance = 1e-5)
+    expect_equal(j$test_statistic[1]^2, sse(0) - m$sse, tolerance = 1e-5)
+    expect_equal(j$p_value[1], 2 * pt(-j$test_statistic[1], df))
+    # Without joinpoints: the weighted regression with residual variance 1.
+    ref <- lm(y ~ x + J + z, weights = 1 / s^2)
+    se <- sqrt(diag(summary(ref)$cov.unscaled))
+    j <- jump_estimates(f, 0)
+    expect_equal(j$se[1], se[["J"]])
+    expect_equal(j$upper[1], coef(ref)[["J"]] + qt(.975, df) * se[["J"]])
+    e <- model_estimates(f, 0)
+    expect_equal(e$se[e$parameter == "z"], se[["z"]])
+    expect_equal(e$p_value[e$parameter == "z"],
+                 2 * pt(-abs(coef(ref)[["z"]] / se[["z"]]), df))
+    # R squared does not depend on the scale.
+    sst <- deviance(lm(y ~ 1, weights = 1 / s^2))
+    expect_equal(model_selection(f)$criteria$r_squared[1],
+                 1 - deviance(ref) / sst)
+  }
+})
+
+test_that("comparisons select the common model with the known variance", {
+  set.seed(8)
+  d <- data.frame(x = rep(1:12, 2), g = rep(c("a", "b"), each = 12), s = .05)
+  # The scatter is far below the standard errors, which do not support the
+  # small change of slope.
+  d$y <- 1 + .05 * d$x + .01 * pmax(d$x - 6, 0) + rnorm(24, sd = .001)
+  used <- function(...) {
+    f <- joinpoint(d, x, y, se = s, by = "g", kmax = 1, log = FALSE,
+                   ci_method = "parametric", ...)
+    jp_compare(f, n_perm = 19)
+  }
+  expect_equal(used()$joinpoints, 1)
+  expect_equal(used(known_variance = TRUE)$joinpoints, 0)
+})
+
 test_that("an unreliable covariance is reported and can be smoothed", {
   skip_if_not_installed("survey")
   d <- survey_data()

@@ -156,7 +156,8 @@ model_selection <- function(object) {
     sst <- sum(qr.resid(qr(jp_apply_whiten(U, rep(1, length(f$y)))),
                         drop(jp_apply_whiten(U, f$y)))^2)
     tab$r_squared <- vapply(f$models, function(mm) {
-      if (is.finite(mm$df) && sst > tol) 1 - mm$sse / sst else NA_real_
+      ls <- is.finite(mm$df) || !is.null(mm$variance_df)
+      if (ls && sst > tol) 1 - mm$sse / sst else NA_real_
     }, numeric(1))
     # The zero test is on the scale of the residuals themselves: the
     # Pearson residuals of likelihood fits do not depend on rate_per.
@@ -690,7 +691,9 @@ jp_table <- function(object, model = "final", digits = 2, aapc = TRUE) {
 #' placed again for each value: those whose smallest residual sum of squares
 #' is at most `1 + F / df` times the minimum, with `F` the `1 - alpha_jump`
 #' quantile of the F distribution with 1 and `df` degrees of freedom and `df`
-#' the observations less all coefficients and joinpoints. The p value is that
+#' the observations less all coefficients and joinpoints (with
+#' `known_variance = TRUE`, at most `F` above the minimum, with `variance_df`
+#' degrees of freedom). The p value is that
 #' of the same comparison at a jump of 0 and `test_statistic` its signed
 #' square root, on the scale of a t statistic. Without joinpoints this is the
 #' t interval and test of the regression coefficient. The standard error
