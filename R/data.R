@@ -26,20 +26,51 @@
 #' Standard populations for age adjustment
 #'
 #' Standard population distributions by age group for direct age
-#' adjustment with [age_adjust()] and [jp_cluster()].
+#' adjustment with [age_adjust()] and [jp_cluster()], which accept the name
+#' of a standard, for example `standard = "canada2011"`. They include the
+#' standards offered by the NCI Joinpoint software.
 #'
-#' @format A data frame with columns `standard`, `age_group` and
-#'   `population`. Standards: `"us2000"` (2000 United States standard
-#'   population, Census P25-1130, 19 age groups), `"segi1960"` (Segi world
-#'   standard, 18 groups, per 100,000) and `"esp2013"` (2013 European
-#'   standard population, 19 groups, per 100,000).
-#' @source United States Census Bureau, Current Population Reports
-#'   P25-1130 (2000 standard); Segi M (1960), Cancer mortality for selected
-#'   sites in 24 countries; Eurostat (2013), Revision of the European
-#'   Standard Population.
+#' Standards in 19 age groups separate infants (0, 1-4, 5-9, ..., 85+).
+#' Those whose name ends in `_18` are the same standards in 18 groups (0-4,
+#' 5-9, ..., 85+). Choose the version whose groups are those of the data.
+#'
+#' | Standard | 19 groups | 18 groups | Total |
+#' |---|---|---|---|
+#' | United States 2000, population | `"us2000"` | `"us2000_18"` | 274,633,642 |
+#' | United States 2000, standard million | `"us2000_million"` | `"us2000_million_18"` | 1,000,000 |
+#' | Canada 2011 | `"canada2011"` | `"canada2011_18"` | 34,342,780 |
+#' | World, WHO 2000 to 2025 | `"who2000_2025"` | `"who2000_2025_18"` | 1,000,000 |
+#' | Europe (EU-27 plus EFTA 2011 to 2030) | `"esp2013_19"` | `"esp2013_18"` | 100,000 |
+#' | World, Segi 1960 | | `"segi1960"` | 100,000 |
+#'
+#' `"esp2013"` is the European standard in the groups 0-4, 5-9, ..., 85-89,
+#' 90+. Only the proportions of a standard matter for age adjusted rates.
+#' The two forms of the 2000 United States standard differ by rounding.
+#' The WHO percentages add to 100.035 and give one value for ages 0 to 4;
+#' the integers, and the split of ages 0 and 1 to 4, are those of the SEER
+#' Program.
+#'
+#' @format A data frame with 222 rows and 3 columns:
+#' \describe{
+#'   \item{standard}{Name of the standard.}
+#'   \item{age_group}{Age group, such as `"00"`, `"01-04"` and `"85+"`.}
+#'   \item{population}{Standard population of the age group.}
+#' }
+#' @source National Cancer Institute, SEER Program, Standard Populations,
+#'   <https://seer.cancer.gov/stdpopulations/>, whose 2000 United States
+#'   standard comes from United States Census Bureau, Current Population
+#'   Reports P25-1130. Statistics Canada, Canadian Cancer Registry,
+#'   population of July 1, 2011,
+#'   <https://www.statcan.gc.ca/en/statistical-programs/document/3207_D12_T9_V2>
+#'   (Statistics Canada Open Licence). Ahmad OB, Boschi-Pinto C, Lopez AD,
+#'   Murray CJL, Lozano R, Inoue M (2001), Age standardization of rates: a
+#'   new WHO standard, GPE Discussion Paper 31, World Health Organization.
+#'   Eurostat (2013), Revision of the European Standard Population,
+#'   \doi{10.2785/11470}. Segi M (1960), Cancer mortality for selected sites
+#'   in 24 countries.
 #' @examples
-#' head(std_populations)
 #' tapply(std_populations$population, std_populations$standard, sum)
+#' subset(std_populations, standard == "canada2011_18")
 "std_populations"
 
 #' Prepregnancy body mass index in Ontario, 2012 to 2021

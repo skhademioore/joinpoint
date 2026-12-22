@@ -50,7 +50,9 @@ sim$count <- rpois(nrow(sim), exp(log_rate) * 100)
 
 `age_adjust()` computes directly standardized rates and their standard
 errors. Here the 2000 United States standard population, up to age 79, is
-collapsed into the same ten year groups.
+collapsed into the same ten year groups. For data in the usual five year
+groups the name of a standard is enough, as in `standard = "us2000_18"`; see
+`?std_populations` for the others.
 
 ```{r, fig.alt = "Simulated age adjusted incidence rate by year, 1990 to 2019, with the fitted joinpoint model: a rise, one joinpoint, then a decline."}
 us <- subset(std_populations, standard == "us2000")[1:17, ]

@@ -39,9 +39,13 @@ cohort).}
 levels of a factor, numeric order, or the leading number of each label
 (for example \code{"0-4"}, \code{"5-9"}, \code{"85+"}).}
 
-\item{standard}{Either a column of \code{data} holding the standard
-population of each row, or a numeric vector named by age group (for
-example from \link{std_populations}).}
+\item{standard}{A column of \code{data} holding the standard population of
+each row, a numeric vector named by age group, or the name of one of the
+\link{std_populations}, for example \code{"us2000"} (19 age groups) or
+\code{"us2000_18"} (18 age groups). A column of that name in \code{data} takes
+precedence. With the name of a standard, the age groups are matched by
+their limits, so \code{"5-9"}, \code{"05-09"} and \code{"5 to 9 years"} are the same
+group.}
 
 \item{by}{Optional character vector of by-variables.}
 

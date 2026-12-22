@@ -24,6 +24,14 @@
   joinpoints and least squares fits do not change. A segment with fewer than
   two observations beside its joinpoints has no interval, as in least
   squares fits.
+* `std_populations` gains the Canadian 2011 standard, the World Health
+  Organization world standard (2000 to 2025), the European standard (EU-27
+  plus EFTA 2011 to 2030) and the 2000 United States standard million, each
+  in 19 age groups (0, 1-4, 5-9, ..., 85+) and in 18 (0-4, ..., 85+, names
+  ending in `_18`), and the 18 group version of the 2000 United States
+  standard. `age_adjust()` and `jp_cluster()` accept the name of a standard,
+  as in `standard = "canada2011_18"`, and match its age groups to the labels
+  of the data.
 
 # joinpoint 0.1.0
 
