@@ -123,12 +123,17 @@ each interval is wider than one for that joinpoint alone. See
 \code{tau_limits} for where the limits lie.}
 
 \item{time_budget}{Approximate computing time, in seconds, allowed for
-the exhaustive search when \code{kmax} is left to its recommended value. The
+the exhaustive search of each series (in \code{\link[=jp_cluster]{jp_cluster()}}, of all age
+group blocks) when \code{kmax} is left to its recommended value. The
 recommended maximum is lowered, with a message, when the search (with
-its permutation tests or resamples) would take longer; the budget is an
-estimate, not a deadline, and \code{Inf} removes it. An explicit \code{kmax} is
-always honored. The estimate is the same for both \code{engine}s, so that
-they fit the same models; the \code{"R"} engine takes longer.}
+its permutation tests or resamples) is estimated to take longer; \code{Inf}
+removes the budget, and an explicit \code{kmax} is always honored. The
+estimate counts the operations of the search and assumes a fixed,
+deliberately low speed: a recent computer often needs about half the
+estimated time, an old one may need more. The speed of the computer in
+use is not measured, so the same call compares the same models on every
+computer. The estimate is also the same for both \code{engine}s, although
+the \code{"R"} engine takes longer.}
 
 \item{engine}{Implementation of the grid search of least squares fits:
 \code{"compiled"} (default, C++) or \code{"R"}. Both examine the same placements

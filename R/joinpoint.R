@@ -73,12 +73,17 @@
 #'   each interval is wider than one for that joinpoint alone. See
 #'   `tau_limits` for where the limits lie.
 #' @param time_budget Approximate computing time, in seconds, allowed for
-#'   the exhaustive search when `kmax` is left to its recommended value. The
+#'   the exhaustive search of each series (in [jp_cluster()], of all age
+#'   group blocks) when `kmax` is left to its recommended value. The
 #'   recommended maximum is lowered, with a message, when the search (with
-#'   its permutation tests or resamples) would take longer; the budget is an
-#'   estimate, not a deadline, and `Inf` removes it. An explicit `kmax` is
-#'   always honored. The estimate is the same for both `engine`s, so that
-#'   they fit the same models; the `"R"` engine takes longer.
+#'   its permutation tests or resamples) is estimated to take longer; `Inf`
+#'   removes the budget, and an explicit `kmax` is always honored. The
+#'   estimate counts the operations of the search and assumes a fixed,
+#'   deliberately low speed: a recent computer often needs about half the
+#'   estimated time, an old one may need more. The speed of the computer in
+#'   use is not measured, so the same call compares the same models on every
+#'   computer. The estimate is also the same for both `engine`s, although
+#'   the `"R"` engine takes longer.
 #' @param engine Implementation of the grid search of least squares fits:
 #'   `"compiled"` (default, C++) or `"R"`. Both examine the same placements
 #'   with the same rules and give the same fits up to rounding, which can
