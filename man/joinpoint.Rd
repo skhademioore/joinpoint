@@ -184,10 +184,10 @@ weighted residual sum of squares equal to its residual degrees of freedom, \code
 The known term is not rescaled. Standard errors use the \code{s} estimated in
 the same way from the model they belong to, so a very small \code{cr_variance}
 gives the results of \code{cr_variance = 0}. An exact fit (no residual
-variance) makes it degenerate and is refused. \code{"nci"}: as the NCI
-Joinpoint program, the variance of each adjusted old coding rate
-becomes \verb{CR^2 Var(r) + r^2 cr_variance + Var(r) cr_variance}, the
-variance of a product of independent variables (Goodman 1960),
+variance) makes it degenerate and is refused. \code{"nci"}: as documented for
+the \href{https://surveillance.cancer.gov/help/joinpoint/setting-parameters/advanced-analysis-tools-tab/jump-model-comparability-ratio}{NCI Joinpoint program},
+the standard error of each adjusted old coding rate comes from the delta
+method, here with the variance \verb{CR^2 Var(r) + r^2 cr_variance},
 independently for each observation, and \code{cr_variance} is not used with
 constant variance.}
 
@@ -254,7 +254,4 @@ estimated. Journal of the American Statistical Association 61:1097-1129.
 Czajkowski M, Gill R, Rempala G (2008). Model selection in logistic
 joinpoint regression with applications to analyzing cohort mortality
 patterns. Statistics in Medicine 27:1508-1526.
-
-Goodman LA (1960). On the exact variance of products. Journal of the
-American Statistical Association 55:708-713.
 }

@@ -48,13 +48,13 @@ test_that("the comparability ratio uncertainty is shared or per observation", {
   S <- one(fit(.4, se = se))$S
   expect_equal(S[1, 2], .4 / 4)
   expect_equal(S[1, 12], 0)
-  # The NCI form for each old coding observation: the variance of a product,
-  # CR^2 Var(r) + r^2 Var(CR) + Var(r) Var(CR), over (CR r)^2; no covariance,
-  # and nothing with constant variance.
+  # The NCI form for each old coding observation: the delta method,
+  # CR^2 Var(r) + r^2 Var(CR), over (CR r)^2; no covariance, and nothing with
+  # constant variance.
   S <- one(fit(.4, se = se, cr_covariance = "nci"))$S
   r <- d$y
   vr <- (d$se[1:6] / r[1:6])^2
-  expect_equal(S[1:6], vr + .4 / 4 + vr * .4 / 4)
+  expect_equal(S[1:6], vr + .4 / 4)
   expect_equal(S[7:12], (d$se[7:12] / r[7:12])^2)
   expect_equal(vcov(fit(.4, cr_covariance = "nci")), vcov(fit(0)))
 })
