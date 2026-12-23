@@ -34,8 +34,14 @@
 #'   observations are found in `Model.Estimates` only.
 #' * `Model.Selection` holds the sequence of tests for the permutation test
 #'   and the criteria of every model for the other methods. The number of
-#'   permutations includes the observed data. The modified BIC and the
-#'   measures of the data dependent selection have no known column.
+#'   permutations includes the observed data. The modified BIC, the weighted
+#'   BIC of `method = "wbic_alt"` and the measures of the data dependent
+#'   selection have no known column.
+#'
+#' The files hold results of this package under the settings of the fit; they
+#' are not output of the NCI software. Parametric intervals of AAPCs over
+#' several segments and of joinpoints follow `aapc_variance` and `tau_limits`
+#' of [jp_control()], whose defaults differ from the software's.
 #'
 #' These columns are filled differently:
 #'
@@ -47,7 +53,9 @@
 #'   writes the latter could not be confirmed. The same holds for the
 #'   `AAPC Index` of ranges other than `Full Range`, which has the range
 #'   name of [aapc()].
-#' * `#Param` and `DF` count the coefficient of a jump model.
+#' * `#Param` and `DF` count the coefficient of a jump model. With
+#'   `known_variance = TRUE` the intervals and p values use the degrees of
+#'   freedom `variance_df` of the fit, not `DF`.
 #' * The comparability ratio in `Jump.Model` has the test and the limits of
 #'   [jump_estimates()]; the published files show a separate test of the ratio.
 #' * Excluded observations are rows of `Data` with their modeled value.
@@ -88,7 +96,8 @@
 #'   `"unix"` or `"windows"`.
 #' @param dec Decimal separator of text files, `"."` or `","`.
 #' @param digits Number of decimals, or `NULL` for full precision. Whole
-#'   numbers and values of the time variable are not affected.
+#'   numbers and values of the time variable are not affected; the limits of
+#'   joinpoints, which can lie between them, are rounded.
 #' @param quote_labels With the NCI layout, put by-variable labels in quotes.
 #' @param flags With the NCI layout, the columns of `Data` that mark the
 #'   joinpoints (`"joinpoint"`) and give the final model (`"final"`); `NULL`
@@ -184,11 +193,13 @@ jp_export <- function(object, dir, prefix = "joinpoint",
   stem <- if (layout == "nci") paste0(prefix, ".Export") else prefix
   empty <- vapply(tables, is.null, logical(1))
   # Text files of the NCI layout round their numbers when they are written.
-  # The table of joinpoints holds only values of the time variable.
   if (layout == "joinpoint" || format == "xlsx") {
-    stat <- setdiff(names(tables)[!empty], "Joinpoints")
-    tables[stat] <- lapply(tables[stat], jp_set_decimals, digits,
-                           object$settings$x)
+    tables[!empty] <- lapply(tables[!empty], jp_set_decimals, digits,
+                             object$settings$x)
+    # The locations of joinpoints are values of the time variable.
+    if (!is.null(tables$Joinpoints)) {
+      tables$Joinpoints$estimate <- joinpoints(object, model)$estimate
+    }
   }
   if (format == "xlsx") {
     path <- file.path(dir, paste0(prefix, if (layout == "nci") ".nci",

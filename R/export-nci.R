@@ -177,6 +177,9 @@ jp_nci_tests <- function(f, ctl) {
   n_par <- max(vapply(f$models, function(m) length(m$extra_names), 1L))
   stopped <- !is.null(ctl$n_exceed) &
     abs(t$p_value * t$simulations - (ctl$n_exceed %||% 0)) < 1e-6
+  if (!is.null(ctl$early_stop) && ctl$early_stop != "none") {
+    stopped <- t$simulations < ctl$n_perm
+  }
   data.frame(
     `Test #` = seq_len(nrow(t)) - 1L, `Null Hypothesis` = t$null,
     `Alt Hypothesis` = t$alternative,
@@ -197,6 +200,8 @@ jp_nci_criteria <- function(f) {
   }
   weight <- col("weight")
   # Without joinpoints nothing is penalized and the weight is written as 0.
+  # The weight of another criterion is not the weight of the column WBIC.
+  weight[is.na(col("wbic"))] <- NA
   weight[t$joinpoints == 0 & !is.na(col("wbic"))] <- 0
   data.frame(
     Model = seq_len(nrow(t)), `# Joinpoints` = t$joinpoints,
@@ -222,10 +227,11 @@ jp_num_text <- function(digits, dec) {
   }
 }
 
-# Columns that hold values of the time variable, which are never rounded.
+# Columns that hold values of the time variable, which are never rounded. The
+# limits of joinpoints are estimates between them.
 jp_nci_exact <- function(x) {
   c(x, "Segment Start", "Segment End", "Start Obs", "End Obs", "Joinpoint",
-    "Joinpoint 95% LCL", "Joinpoint 95% UCL", "Jump Location")
+    "Jump Location")
 }
 
 # Writes a table as the NCI software does: names always in quotes, labels

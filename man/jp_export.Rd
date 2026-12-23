@@ -52,7 +52,8 @@ for SAS.}
 \item{dec}{Decimal separator of text files, \code{"."} or \code{","}.}
 
 \item{digits}{Number of decimals, or \code{NULL} for full precision. Whole
-numbers and values of the time variable are not affected.}
+numbers and values of the time variable are not affected; the limits of
+joinpoints, which can lie between them, are rounded.}
 
 \item{quote_labels}{With the NCI layout, put by-variable labels in quotes.}
 
@@ -103,9 +104,15 @@ follows an APC that differs significantly from zero. Joinpoints between
 observations are found in \code{Model.Estimates} only.
 \item \code{Model.Selection} holds the sequence of tests for the permutation test
 and the criteria of every model for the other methods. The number of
-permutations includes the observed data. The modified BIC and the
-measures of the data dependent selection have no known column.
+permutations includes the observed data. The modified BIC, the weighted
+BIC of \code{method = "wbic_alt"} and the measures of the data dependent
+selection have no known column.
 }
+
+The files hold results of this package under the settings of the fit; they
+are not output of the NCI software. Parametric intervals of AAPCs over
+several segments and of joinpoints follow \code{aapc_variance} and \code{tau_limits}
+of \code{\link[=jp_control]{jp_control()}}, whose defaults differ from the software's.
 
 These columns are filled differently:
 \itemize{
@@ -117,7 +124,9 @@ and do not agree with the standard errors in the same row.
 writes the latter could not be confirmed. The same holds for the
 \verb{AAPC Index} of ranges other than \verb{Full Range}, which has the range
 name of \code{\link[=aapc]{aapc()}}.
-\item \verb{#Param} and \code{DF} count the coefficient of a jump model.
+\item \verb{#Param} and \code{DF} count the coefficient of a jump model. With
+\code{known_variance = TRUE} the intervals and p values use the degrees of
+freedom \code{variance_df} of the fit, not \code{DF}.
 \item The comparability ratio in \code{Jump.Model} has the test and the limits of
 \code{\link[=jump_estimates]{jump_estimates()}}; the published files show a separate test of the ratio.
 \item Excluded observations are rows of \code{Data} with their modeled value.

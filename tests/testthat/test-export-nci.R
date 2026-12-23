@@ -179,6 +179,57 @@ test_that("limits are never named 95% limits at another level", {
   expect_gt(length(jp_export(at(alpha_apc = 0.1), dir)), 0L)
 })
 
+test_that("the NCI layout carries the intervals and variances of the fit", {
+  dir <- temp_dir()
+  s <- subset(d, cause == "Stroke")
+  s$se <- s$rate * 0.02
+  run <- function(...) {
+    suppressWarnings(joinpoint(s, year, rate, se = se, kmax = 2,
+                               ci_method = "parametric", ...))
+  }
+  for (f in list(run(), run(known_variance = TRUE, variance_df = 20),
+                 run(control = jp_control(tau_limits = "nci",
+                                          aapc_variance = "nci")))) {
+    p <- jp_export(f, dir, layout = "nci")
+    names(p) <- sub("^joinpoint[.]Export[.](.*)[.]txt$", "\\1", basename(p))
+    a <- read_nci(p[["AAPC"]])
+    expect_equal(a[["AAPC C.I. Low"]], aapc(f, "all")$lower)
+    expect_equal(a[["P-Value"]], aapc(f, "all")$p_value)
+    e <- read_nci(p[["Model.Estimates"]])
+    jp <- joinpoints(f, "all")
+    at <- !is.na(e$Joinpoint)
+    expect_equal(e[["Joinpoint 95% LCL"]][at], jp$lower)
+    expect_equal(e[["Joinpoint 95% UCL"]][at], jp$upper)
+    m <- model_estimates(f, "all")
+    slope <- grepl("^Slope [0-9]+$", m$parameter)
+    expect_equal(e[["Slope P-Value"]], m$p_value[slope])
+    expect_equal(e[["Slope Std Error"]], m$se[slope])
+  }
+  # Only a test with all permutations counts the observed data as one.
+  for (rule in c("none", "bvalue")) {
+    f <- suppressMessages(run(method = "permutation",
+                              control = jp_control(n_perm = 999,
+                                                   early_stop = rule)))
+    n <- model_selection(f)$tests$simulations
+    p <- jp_export(f, dir, layout = "nci")
+    expect_equal(read_nci(p[5L])[["# of Permutations"]], n + (n == 999))
+  }
+  expect_true(any(n < 999))
+  # Limits between two years are rounded, the joinpoints are not.
+  f <- run()
+  jp <- joinpoints(f, "all")
+  expect_true(any(jp$lower != round(jp$lower)))
+  e <- read_nci(jp_export(f, dir, layout = "nci", digits = 1)[4L])
+  expect_equal(e[["Joinpoint 95% LCL"]][!is.na(e$Joinpoint)],
+               round(jp$lower, 1))
+  own <- read_nci(jp_export(f, dir, digits = 1)[4L])
+  expect_equal(own$lower, round(jp$lower, 1))
+  expect_equal(own$estimate, jp$estimate)
+  # The weight of another criterion is not written as that of WBIC.
+  p <- jp_export(run(method = "wbic_alt"), dir, layout = "nci")
+  expect_true(all(is.na(read_nci(p[5L])$Weight)))
+})
+
 test_that("a response calculated from counts is named observed", {
   dir <- temp_dir()
   s <- subset(d, cause == "Stroke")
