@@ -43,11 +43,25 @@ t interval and test of the regression coefficient. The standard error
 takes the joinpoints as known; it is missing when a joinpoint lies next to
 the coding change.
 
-Poisson and binomial fits have Wald intervals and tests, whose standard
-error allows for the estimated joinpoints by a separate line in every
-segment. This holds for joinpoints away from the coding change. With a
-joinpoint next to it the jump cannot be separated from those lines, and
-the standard error, interval and p value are missing.
+Poisson and binomial fits, with or without joinpoints, do the same with the
+deviance: the interval contains the values of the jump whose smallest
+deviance over the placements exceeds the minimum by at most the
+\code{1 - alpha_jump} quantile of the chi-square distribution with 1 degree of
+freedom, or by the dispersion times \code{F} when it is estimated
+(\code{overdispersion = TRUE}; \code{df} is then that of the dispersion). The standard
+error allows for joinpoints away from the coding change by a separate line
+in every segment, and is missing when a joinpoint lies next to the change.
+The interval is not symmetric about the estimate and does not use the
+standard error.
+
+With joinpoints the values that fit well enough can form two ranges, one for
+each of two placements. The interval then runs from the lowest to the
+highest, and can contain 0 although the p value is below \code{alpha_jump}.
+
+A limit is infinite when the data do not bound the jump on that side: with
+no events before or after the coding change, or when joinpoints on both
+sides of the change can take the place of the jump. \code{\link[=joinpoint]{joinpoint()}} warns
+when this happens in the selected model.
 
 \code{confounded} is \code{TRUE} when the parametric interval of a joinpoint
 (at the level \code{alpha_joinpoint}) reaches the observations on either side
@@ -56,11 +70,8 @@ jump, with the same or almost the same fitted values: with yearly data,
 moving a joinpoint from the last year of the old coding to the first year
 of the new coding is offset exactly by the jump. The estimate then depends
 on where the joinpoint is placed and should not be reported by itself. The
-interval of least squares fits covers the possible placements. That of
-Poisson and binomial fits, when it is not missing, holds only near the
-estimated placement and should not be relied on: in simulations with a
-joinpoint at the coding change it contained the true jump in about half of
-the samples. A ratio from another source, such as a bridge coding study (\code{comparability_ratio}), avoids the problem.
+interval covers the possible placements. A ratio from another source, such
+as a bridge coding study (\code{comparability_ratio}), avoids the problem.
 \code{\link[=joinpoint]{joinpoint()}} warns when this happens in the selected model.
 
 For comparability ratio models the table shows the supplied ratio with a

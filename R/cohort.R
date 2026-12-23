@@ -365,17 +365,32 @@ jp_fit_cohort <- function(d, spec, cohort_index = 1L) {
       conf <- jp_jump_confounded(m, cand, ctrl$alpha_joinpoint)
       m$jump_table <- jp_jump_table(
         m, ctrl$alpha_jump,
-        if (!glm) {
+        if (glm) {
+          jp_glm_jump_profile(m, gd, spec$family, cand, cons, covars,
+                              ctrl$alpha_jump)
+        } else {
           jp_jump_profile(m, y, S, cand, cons, covars, ctrl$alpha_jump,
                           ctrl$engine)
         },
         conf
       )
+      m$dev <- NULL
       if (conf && m$k == k_sel) {
         msg <- paste("a joinpoint cannot be told apart from the coding change;",
                      "the jump and the comparability ratio depend on where it",
                      "is placed. A ratio from another source",
                      "(`comparability_ratio`) avoids this.")
+        warning("Cohort ", spec$label, ": ", msg, call. = FALSE)
+        notes <- c(notes, msg)
+      }
+      open <- is.infinite(unlist(m$jump_table[1L, c("lower", "upper")]))
+      if (any(open) && m$k == k_sel) {
+        msg <- paste("the data do not limit the jump",
+                     if (all(open)) "on either side" else
+                       c("from below", "from above")[open],
+                     "(no events on one side of the coding change, or",
+                     "joinpoints that take its place); its interval is open",
+                     "there.")
         warning("Cohort ", spec$label, ": ", msg, call. = FALSE)
         notes <- c(notes, msg)
       }

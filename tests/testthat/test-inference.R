@@ -559,12 +559,88 @@ test_that("likelihood fits allow for joinpoints in the jump or withhold it", {
   w <- fitted(f)[on]
   expect_equal(j$se[1], sqrt(solve(crossprod(X, w * X))[5, 5]),
                tolerance = 1e-3)
-  expect_equal(j$upper[1], j$estimate[1] + qnorm(.975) * j$se[1])
-  # A joinpoint next to the coding change is not separable from the jump.
+  # A joinpoint next to the coding change is not separable from the jump: the
+  # interval has the jumps of both placements.
   expect_warning(f <- fit(16), "cannot be told apart")
   j <- jump_estimates(f)
   expect_true(all(j$confounded))
-  if (joinpoints(f)$estimate %in% 16:17) expect_true(all(is.na(j$lower)))
+  m <- one(f)$models[[1]]
+  g <- vapply(16:17, function(t) {
+    coef(glm(one(f)$data$count ~ x + pmax(x - t, 0) + I(x > 16),
+             family = poisson()))[[4]]
+  }, numeric(1))
+  expect_gt(abs(diff(g)), .1)
+  expect_true(all(g >= j$lower[1] & g <= j$upper[1]))
+})
+
+test_that("the jump interval of likelihood fits profiles the deviance", {
+  x <- 1:20
+  J <- as.numeric(x > 12)
+  eta <- .03 * x - .1 * pmax(x - 8, 0) + .25 * J + .05 * sin(5 * x)
+  d <- data.frame(x, pop = 4000, n = round(200 * exp(eta)))
+  for (family in c("poisson", "binomial")) for (od in c(FALSE, TRUE)) {
+    f <- suppressWarnings(joinpoint(
+      d, x, count = n, population = pop, family = family, jump = 12,
+      kmin = 0, kmax = 1, overdispersion = od))
+    # Reference: glm() for every placement, with the jump as an offset.
+    dev <- function(g, taus) {
+      min(vapply(taus, function(t) {
+        z <- pmax(x - t, 0)
+        if (family == "poisson") {
+          deviance(glm(n ~ x + z + offset(g * J), poisson(), d))
+        } else {
+          deviance(glm(cbind(n, pop - n) ~ x + z + offset(g * J), binomial(),
+                       d))
+        }
+      }, numeric(1)))
+    }
+    for (k in 0:1) {
+      m <- one(f)$models[[k + 1]]
+      # A hinge at the last observation is no hinge.
+      taus <- if (k) 3:18 else 20
+      j <- jump_estimates(f, model = k)
+      crit <- m$sse + m$mse * qf(.95, 1, m$df)
+      expect_equal(dev(j$lower[1], taus), crit, tolerance = 1e-6)
+      expect_equal(dev(j$upper[1], taus), crit, tolerance = 1e-6)
+      expect_gt(dev(j$lower[1] - .01, taus), crit)
+      expect_gt(dev(j$upper[1] + .01, taus), crit)
+      expect_equal(j$test_statistic[1]^2, (dev(0, taus) - m$sse) / m$mse,
+                   tolerance = 1e-6)
+      expect_equal(j$p_value[1],
+                   pf(j$test_statistic[1]^2, 1, m$df, lower.tail = FALSE))
+      expect_equal(j$lower[2], exp(j$lower[1]))
+    }
+  }
+})
+
+test_that("a jump that the data do not limit has an open interval", {
+  # No events under the old coding: the ratio has a lower limit only.
+  d <- data.frame(x = 1:16, pop = 1e4,
+                  n = c(rep(0, 8), 20, 18, 23, 21, 19, 25, 22, 24))
+  fit <- function(...) {
+    joinpoint(d, x, count = n, population = pop, family = "poisson",
+              jump = 8, ...)
+  }
+  w <- capture_warnings(f <- fit(kmax = 0))
+  expect_match(w, "do not limit the jump from above", all = FALSE)
+  expect_match(one(f)$notes, "from above", all = FALSE)
+  j <- jump_estimates(f)
+  expect_equal(j$upper, c(Inf, Inf))
+  expect_true(all(is.na(j$se)))
+  expect_gt(j$lower[1], 0)
+  expect_lt(j$p_value[1], 1e-6)
+  # Two joinpoints around the change take the place of any jump.
+  d$n <- round(100 * exp(.05 * d$x + .4 * (d$x > 8) + .02 * sin(5 * d$x)))
+  ctrl <- jp_control(min_obs_between = 0)
+  w <- capture_warnings(f <- fit(kmin = 2, kmax = 2, control = ctrl))
+  expect_match(w, "on either side", all = FALSE)
+  j <- jump_estimates(f)
+  expect_equal(c(j$lower, j$upper), c(-Inf, 0, Inf, Inf))
+  w <- capture_warnings(f <- joinpoint(d, x, n, jump = 8, kmin = 2, kmax = 2,
+                                       control = ctrl,
+                                       ci_method = "parametric"))
+  expect_match(w, "on either side", all = FALSE)
+  expect_equal(jump_estimates(f)$upper, c(Inf, Inf))
 })
 
 test_that("AAPCs are compared by a t test with Satterthwaite degrees of freedom", {

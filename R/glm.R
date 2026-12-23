@@ -76,7 +76,7 @@ jp_glm_family <- function(family) {
 # Sets whose design is rank deficient (a hinge equal to a covariate, for
 # example) do not identify the model and are left out, whatever their
 # deviance; NULL when no set is left. The profile holds the smallest
-# deviance with each joinpoint at each candidate.
+# deviance with each joinpoint at each candidate, `dev` that of every set.
 jp_glm_search <- function(x, gd, family, cand, cons, k, extra = NULL) {
   cf <- jp_configs(cons, k)
   if (!ncol(cf)) {
@@ -88,30 +88,34 @@ jp_glm_search <- function(x, gd, family, cand, cons, k, extra = NULL) {
   H <- outer(u, cand - mean(x), function(a, b) pmax(a - b, 0))
   dev <- vapply(seq_len(ncol(cf)), function(i) {
     X <- cbind(base, H[, cf[, i], drop = FALSE])
-    ft <- suppressWarnings(stats::glm.fit(X, gd$y, weights = gd$w,
-                                          offset = gd$off, family = fam))
-    if (ft$rank < ncol(X)) {
-      return(Inf)
-    }
-    # Candidates that stop short of convergence within the default
-    # iterations continue from where they stopped, so that every deviance
-    # compared is (as far as it exists) the maximum of the likelihood.
-    if (!ft$converged) {
-      st <- ft$coefficients
-      st[is.na(st)] <- 0
-      ft2 <- suppressWarnings(stats::glm.fit(
-        X, gd$y, weights = gd$w, offset = gd$off, family = fam, start = st,
-        control = stats::glm.control(maxit = 200L)
-      ))
-      if (ft2$rank == ncol(X) && ft2$deviance <= ft$deviance) ft <- ft2
-    }
-    ft$deviance
+    ft <- jp_glm_dev(X, gd, fam)
+    if (ft$rank < ncol(X)) Inf else ft$deviance
   }, numeric(1))
   if (!any(is.finite(dev))) {
     return(NULL)
   }
   ft <- jp_glm_fit(x, gd, family, cand[cf[, which.min(dev)]], extra)
   ft$profile <- jp_config_profile(dev, cf, length(cand))
+  ft$dev <- dev
+  ft
+}
+
+# Fit of one design in the search. Fits that stop short of convergence
+# within the default iterations continue from where they stopped, so that
+# every deviance compared is (as far as it exists) the maximum of the
+# likelihood.
+jp_glm_dev <- function(X, gd, fam, offset = gd$off) {
+  ft <- suppressWarnings(stats::glm.fit(X, gd$y, weights = gd$w,
+                                        offset = offset, family = fam))
+  if (ft$rank == ncol(X) && !ft$converged) {
+    st <- ft$coefficients
+    st[is.na(st)] <- 0
+    ft2 <- suppressWarnings(stats::glm.fit(
+      X, gd$y, weights = gd$w, offset = offset, family = fam, start = st,
+      control = stats::glm.control(maxit = 200L)
+    ))
+    if (ft2$rank == ncol(X) && ft2$deviance <= ft$deviance) ft <- ft2
+  }
   ft
 }
 
@@ -154,7 +158,7 @@ jp_glm_model <- function(ft, x, family, phi, jump = NULL, df = Inf) {
     bounds = c(min(x), tau, max(x)), jump = jump,
     extra_names = colnames(ft$X)[-seq_len(2L + k)], log = TRUE,
     link = if (family == "poisson") "log" else "logit", z = ft$z, W = ft$W,
-    profile = ft$profile, converged = ft$ok
+    profile = ft$profile, dev = if (!is.null(jump)) ft$dev, converged = ft$ok
   )
 }
 

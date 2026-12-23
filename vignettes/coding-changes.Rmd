@@ -106,11 +106,8 @@ the joinpoints and is therefore wide; it is the only part of this result worth
 reporting. The flag is also raised when a joinpoint is estimated some years
 away but its confidence interval reaches the coding change.
 
-This interval is available for least squares fits. Poisson and binomial fits
-give no interval of the jump when the joinpoint lies next to the coding
-change; when the flag is raised for a joinpoint some years away they do give
-one, but it does not consider the other placements and should not be relied
-on.
+Poisson and binomial fits give the same kind of interval, based on the
+deviance.
 
 The series alone cannot settle such a case. The remedy is a comparability
 ratio from another source, as in the next section.

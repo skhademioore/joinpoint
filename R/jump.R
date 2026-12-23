@@ -44,11 +44,11 @@ jp_jump_profile <- function(m, y, S, cand, cons, covars, alpha,
   limit <- function(side) {
     if (!is.finite(r0)) return(NA_real_)
     # Outermost accepted value on a scan that ends outside the interval;
-    # without an end the data do not bound the jump.
+    # without an end the data do not bound the jump and the limit is infinite.
     width <- 8 * r0
     for (it in 1:12) {
       if (sse(g0 + side * width) > crit) break
-      if (it == 12) return(NA_real_)
+      if (it == 12) return(side * Inf)
       width <- 2 * width
     }
     at <- g0 + side * seq(0, width, length.out = 21)
@@ -65,6 +65,90 @@ jp_jump_profile <- function(m, y, S, cand, cons, covars, alpha,
   t <- sign(g0) * sqrt(max(0, sse(0) - m$sse) / s2)
   list(lower = limit(-1), upper = limit(1), statistic = t,
        p_value = 2 * stats::pt(-abs(t), df))
+}
+
+# The same for Poisson and binomial fits, with the deviance D in place of the
+# residual sum of squares: {g : min_tau D(g, tau) <= D_min + phi F}, F with 1
+# and the degrees of freedom of the dispersion phi (chi-square when it is
+# fixed). A jump of g is an offset. For fixed joinpoints D is convex in g, so
+# each placement accepts an interval, and it accepts nothing when its own
+# minimum over g (`m$dev`, from the search) is above the cutoff: only the
+# other placements are fitted again. The limits are the outermost ones over
+# the placements. They are infinite when a side has no end, as with no events
+# on one side of the coding change, or when two joinpoints around the change
+# take the place of the jump.
+jp_glm_jump_profile <- function(m, gd, family, cand, cons, covars, alpha,
+                                reach = 30) {
+  fam <- jp_glm_family(family)
+  cf <- jp_configs(cons, m$k)
+  step <- as.numeric(m$x >= m$jump)
+  design <- function(i) {
+    jp_design(m$x - m$ctr, cand[cf[, i]] - m$ctr, covars)
+  }
+  dev_at <- function(X, g) jp_glm_dev(X, gd, fam, gd$off + g * step)$deviance
+  crit <- m$sse + m$mse * stats::qf(1 - alpha, 1, m$df)
+  # Placements left out of the search because the jump is a combination of
+  # the hinges: every value of the jump fits equally well.
+  free <- vapply(which(!is.finite(m$dev)), function(i) {
+    X <- design(i)
+    ft <- jp_glm_dev(X, gd, fam)
+    if (ft$rank < ncol(X)) Inf else ft$deviance
+  }, numeric(1))
+
+  # Smallest deviance without a jump. That of a placement is at least its
+  # deviance with the jump, so the search ends when those exceed the best.
+  d0 <- min(free, Inf)
+  for (i in order(m$dev)) {
+    if (m$dev[i] >= d0) break
+    d0 <- min(d0, dev_at(design(i), 0))
+  }
+  t <- sign(m$coef[["jump"]]) * sqrt(max(0, d0 - m$sse) / m$mse)
+
+  lim <- c(Inf, -Inf)
+  if (any(free <= crit)) {
+    lim <- c(-Inf, Inf)
+  } else {
+    for (i in which(m$dev <= crit)) {
+      X <- design(i)
+      ft <- jp_glm_dev(cbind(X, step), gd, fam)
+      # Estimates that do not exist are stopped somewhere on the flat side.
+      g <- max(-reach, min(reach, ft$coefficients[[ncol(X) + 1L]]))
+      for (j in 1:2) {
+        side <- c(-1, 1)[j]
+        # Nothing to gain when the limit so far lies beyond this interval.
+        if (is.infinite(lim[j]) && lim[j] == side * Inf) next
+        if (is.finite(lim[j]) && side * (lim[j] - g) >= 0 &&
+            dev_at(X, lim[j]) > crit) next
+        lim[j] <- jp_glm_jump_limit(function(v) dev_at(X, v), g, side,
+                                    m$dev[i], crit, reach)
+      }
+    }
+  }
+  list(lower = lim[1L], upper = lim[2L], statistic = t,
+       p_value = 2 * stats::pt(-abs(t), m$df))
+}
+
+# Where the deviance `dev(v)` of one placement, smallest (`low`) at `g`,
+# passes `crit` on one side; infinite when it does not within `reach`, a
+# ratio of exp(30). The root of the deviance is nearly linear in v.
+jp_glm_jump_limit <- function(dev, g, side, low, crit, reach) {
+  f <- function(v) sqrt(max(0, dev(v) - low)) - sqrt(crit - low)
+  a <- g
+  fa <- -sqrt(crit - low)
+  h <- 0.1
+  repeat {
+    b <- g + side * h
+    fb <- f(b)
+    if (fb > 0) break
+    if (side * b >= reach) return(side * Inf)
+    a <- b
+    fa <- fb
+    h <- 2 * h
+  }
+  if (fa >= 0) return(a)
+  stats::uniroot(f, sort(c(a, b)), tol = 1e-8,
+                 f.lower = if (side > 0) fa else fb,
+                 f.upper = if (side > 0) fb else fa)$root
 }
 
 # TRUE when the interval of a joinpoint reaches the observations on either
