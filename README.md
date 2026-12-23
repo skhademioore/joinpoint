@@ -110,6 +110,7 @@ jp_report(fit, "report.qmd")               # Quarto report (also .Rmd, .html, .d
 | Minimum APC difference worth detecting | `jp_control(madwd = )` | |
 | Parametric intervals: APC, AAPC, joinpoint location | `ci_method = "parametric"` | Kim et al. (2017); Lerman (1980) |
 | Empirical quantile intervals and p values | `ci_method = "empirical"` | Kim et al. (2017, 2022) |
+| How often each number of joinpoints is selected in resamples; trends over all resamples (experimental intervals) | `jp_selection_uncertainty()` | Efron (2014) |
 | AAPC for the full range, last N observations and custom ranges | `jp_control(aapc_full, aapc_last, aapc_ranges)` | Clegg et al. (2009) |
 | AAPC interval and comparison of the NCI Joinpoint program | `jp_control(aapc_variance = "nci")` | Clegg et al. (2009) |
 | Published conventions of the NCI Joinpoint software in one setting | `jp_control(preset = "nci")` | |
@@ -151,6 +152,7 @@ the same results.
 | `read_seerstat()`, `jp_settings()`, `jp_run()` | Read SEER*Stat exports, show their settings and fit them |
 | `apc()`, `aapc()`, `joinpoints()` | Segment APCs, AAPCs and joinpoint locations with confidence intervals |
 | `model_selection()`, `model_estimates()`, `jump_estimates()` | Selection statistics and tests, coefficients, jump and comparability ratio |
+| `jp_selection_uncertainty()` | How stable the number and the years of the joinpoints are, and what it means for the trends |
 | `jp_table()` | Publication table of trends |
 | `coef()`, `vcov()`, `fitted()`, `residuals()`, `predict()`, `as.data.frame()` | Standard model methods |
 | `tidy()`, `glance()`, `augment()` | Results as data frames with the column names of broom (methods for the generics package) |
@@ -205,7 +207,7 @@ with `vignette(package = "joinpoint")` after installation, in reading order:
   joinpoints too small to matter
 - [`vignette("uncertainty")`](https://skhademioore.github.io/joinpoint/articles/uncertainty.html):
   how certain is a trend? Error models and parametric versus empirical
-  quantile intervals
+  quantile intervals, and the uncertain number of joinpoints
 - [`vignette("bayesian-models")`](https://skhademioore.github.io/joinpoint/articles/bayesian-models.html):
   how sure is the number of joinpoints? Bayesian models with Stan
 - [`vignette("comparing-groups")`](https://skhademioore.github.io/joinpoint/articles/comparing-groups.html):
@@ -246,6 +248,9 @@ average annual percent change in trend analysis. *Statistics in Medicine*
 Czajkowski M, Gill R, Rempala G (2008). Model selection in logistic
 joinpoint regression with applications to analyzing cohort mortality
 patterns. *Statistics in Medicine* 27:1508-1526.
+
+Efron B (2014). Estimation and accuracy after model selection. *Journal of
+the American Statistical Association* 109:991-1007.
 
 Fay MP, Kim HJ, Hachey M (2007). On using truncated sequential probability
 ratio test boundaries for Monte Carlo implementation of hypothesis tests.

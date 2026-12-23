@@ -2,13 +2,16 @@
 # and comparison of AAPCs between independent groups.
 
 # Light fits with fixed joinpoints for every k, used where only SSEs and
-# coefficients are needed (comparisons and clustering).
+# coefficients are needed (comparisons and clustering). `g` is the grid search
+# of several data sets of which y is number `row`, or by default that of y.
 jp_light_models <- function(x, y, S, cand, cons, kmin, kmax, extra = NULL,
-                            engine = "compiled") {
-  g <- jp_grid_batch(x, y, S, cand, cons, kmax, extra, engine = engine)
-  ks <- (kmin:kmax)[is.finite(g$sse[1L, kmin:kmax + 1L])]
+                            engine = "compiled",
+                            g = jp_grid_batch(x, y, S, cand, cons, kmax,
+                                              extra, engine = engine),
+                            row = 1L) {
+  ks <- (kmin:kmax)[is.finite(g$sse[row, kmin:kmax + 1L])]
   models <- lapply(ks, function(k) {
-    tau <- if (k) cand[g$idx[[k + 1L]][1L, ]] else numeric(0)
+    tau <- if (k) cand[g$idx[[k + 1L]][row, ]] else numeric(0)
     ft <- jp_fit_fixed(x, y, S, tau, extra)
     n <- length(x)
     p <- 2 * (k + 1) + if (is.null(extra)) 0 else ncol(extra)

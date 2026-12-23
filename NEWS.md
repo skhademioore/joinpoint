@@ -283,6 +283,15 @@
   values, and `print()`, `jp_export()` and `jp_report()` show the settings.
   The help page names the sources and what can still differ. The defaults of
   the package do not change.
+* `jp_selection_uncertainty()` shows how much the results of a least squares
+  fit depend on the selected number of joinpoints. It resamples each series
+  from the largest model, repeats the selection in every resample and reports
+  how often each number and each joinpoint location is chosen, with the AAPCs
+  and the trend of the last segment over all resamples. Their percentile
+  intervals are experimental: in simulations they covered 89% to 99%, where
+  the intervals of the fit covered as little as 24% for the last years when a
+  weak change was missed, but they can be several times as wide. The help page
+  gives the figures. The results of `joinpoint()` do not change.
 
 # joinpoint 0.1.0
 

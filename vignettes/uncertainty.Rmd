@@ -181,6 +181,37 @@ For unevenly spaced observations the correlation follows the elapsed time:
 errors two years apart have the correlation `rho^2` in a yearly series, whether
 or not there is an observation between them.
 
+## The number of joinpoints is uncertain too
+
+Every interval above takes the selected number of joinpoints as known. When a
+change of trend is weak, another sample could easily have led to another
+number, and the trend of the last years depends on it most.
+`jp_selection_uncertainty()` resamples the series from the largest model that
+was compared and repeats the whole analysis, including the selection, in every
+resample:
+
+```{r}
+su <- jp_selection_uncertainty(fit_par)
+su
+```
+
+The selection of two joinpoints is not beyond doubt: in
+`r round(su$selection$percent[su$selection$joinpoints == 3])`% of the
+resamples the weighted BIC chose three. The percentages say how
+stable the selection is; they are not probabilities that a model is true.
+
+The intervals printed here are percentiles over all resamples and thus allow
+for the choice of the number. They matter most for the last years. In
+simulated series with weak changes the usual 95% intervals of the last 5 or
+10 observations contained the true trend in only 24 to 68% of the samples.
+They were mostly right when the number of joinpoints was right, but almost always
+wrong when a joinpoint had been missed. The percentile intervals contained it
+in 89 to 97%, at the price of being up to five times as wide, and up to eleven
+times for the last segment. Such a wide interval is not a precise statement about the
+recent trend; it says that the data do not settle it. For clear changes both
+kinds of interval are similar. The new intervals are experimental, and the
+help page gives the simulation results in detail.
+
 ## References
 
 Cheang WK, Reinsel GC (2000). Bias reduction of autoregressive estimates in
@@ -190,6 +221,9 @@ the American Statistical Association* 95:1173-1184.
 Clegg LX, Hankey BF, Tiwari R, Feuer EJ, Edwards BK (2009). Estimating
 average annual percent change in trend analysis. *Statistics in Medicine*
 28:3670-3682.
+
+Efron B (2014). Estimation and accuracy after model selection. *Journal of the
+American Statistical Association* 109:991-1007.
 
 Kim HJ, Fay MP, Feuer EJ, Midthune DN (2000). Permutation tests for
 joinpoint regression with applications to cancer rates. *Statistics in
