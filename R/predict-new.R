@@ -37,21 +37,25 @@ jp_eval_rows <- function(coef, tau, p, ctr) {
 # to the residual variance: from the supplied standard errors `se`, from the
 # expected counts for rates and proportions calculated from counts (with
 # `pop`), from the variances `v` of the observations themselves, or the mean
-# of the three nearest observations. `mu` is on the scale of the new coding of
-# a comparability ratio model, `se` on the scale of the data.
-jp_new_variance <- function(f, s, x0, mu, pop, se, v) {
+# of the three nearest observations. `mu` and `se` are on the scale of the
+# data; `cr` is the comparability ratio of the old coding and 1 otherwise. The
+# uncertainty of a shared ratio is not included (see jp_new_error()).
+jp_new_variance <- function(f, s, x0, mu, pop, se, v, cr = 1) {
   if (identical(s$variance, "constant") && is.null(s$vcov)) {
     return(rep(1, length(x0)))
   }
-  own <- if (is.null(s$vcov)) f$data$v[f$data$included] else {
-    if (is.matrix(f$S)) diag(f$S) else f$S
+  shared <- attr(f$S, "shared")
+  own <- if (is.null(s$vcov)) {
+    f$data$v[f$data$included]
+  } else if (!is.null(shared)) {
+    shared$unit * diag(shared$R)
+  } else {
+    diag(f$S)
   }
   near <- vapply(x0, function(u) {
     mean(own[order(abs(f$x - u))[seq_len(min(3L, length(own)))]])
   }, numeric(1))
   out <- ifelse(is.na(v), near, v)
-  cr <- ifelse(!is.null(f$jump_at) & x0 < (f$jump_at %||% -Inf),
-               f$comparability_ratio %||% 1, 1)
   # Separate uncertainty of the ratio in each old coding observation.
   by_ratio <- if (identical(s$cr_covariance, "nci")) {
     (cr != 1) * s$cr_variance / cr^2
@@ -59,7 +63,7 @@ jp_new_variance <- function(f, s, x0, mu, pop, se, v) {
     0
   }
   if (is.null(s$vcov) && is.null(s$se)) {
-    m0 <- pmax(mu / cr, 0)
+    m0 <- pmax(mu, 0)
     top <- if (s$type == "percent") 100 else 1
     se2 <- switch(s$type,
       crude_rate = s$rate_per * m0 / pop,
@@ -70,33 +74,25 @@ jp_new_variance <- function(f, s, x0, mu, pop, se, v) {
     out <- ifelse(is.finite(byc), byc, out)
   }
   if (any(!is.na(se))) {
-    bys <- (if (s$log) (se * cr / mu)^2 else se^2) + by_ratio
+    bys <- (if (s$log) (se / mu)^2 else se^2) + by_ratio
     out <- ifelse(is.na(se), out, bys)
   }
   out
 }
 
-# Model scale variances `v` of the observations `obs` (rows of the data of
-# cohort g) and their covariances `cross` with the included ones, from the
-# supplied covariance matrix; NULL without one. On the log scale (delta
-# method) the observations are divided by their expected values `mu`, as they
-# may be missing, and the included ones by their own values, as in the fit.
-# An observation without a variance in the matrix has none here.
-jp_supplied_cov <- function(object, g, obs, mu) {
-  f <- object$fits[[g]]
-  s <- object$settings
-  # The rows of a single series are known, those of several series are kept
-  # with their part of the matrix.
-  V <- f$vcov
-  if (is.null(V) && is.null(object$by) && !is.null(s$vcov)) {
-    V <- s$vcov[f$data$row, f$data$row, drop = FALSE]
-  }
-  if (is.null(V)) {
+# Model scale variances `v` of the observations `obs` (rows of the data of the
+# fit) and their covariances `cross` with the included ones, from the supplied
+# covariance matrix; NULL without one. On the log scale (delta method) the
+# observations are divided by their expected values `mu` on the scale of the
+# data, as they may be missing, and the included ones by their own values, as
+# in the fit. An observation without a variance in the matrix has none here.
+jp_supplied_cov <- function(f, s, obs, mu) {
+  if (is.null(f$vcov)) {
     return(NULL)
   }
   inc <- f$data$included
-  v <- diag(V)[obs]
-  cross <- unname(V[obs, inc, drop = FALSE])
+  v <- diag(f$vcov)[obs]
+  cross <- unname(f$vcov[obs, inc, drop = FALSE])
   if (s$log) {
     v <- v / mu^2
     cross <- cross / outer(mu, f$data$r[inc])
@@ -108,40 +104,32 @@ jp_supplied_cov <- function(object, g, obs, mu) {
 }
 
 # Weights A of the residuals (NULL for independent errors) and the variance
-# v0 of the rest of the new errors, in units of the residual variance.
-# `cross` holds the covariances of the new observations with the included ones
-# under a supplied covariance matrix, where they are known.
+# v0 of the rest of the new errors, in units of the residual variance. The
+# errors have the variances `v` and, with the included observations, the
+# covariances `cross` of a supplied matrix or those of the autocorrelation.
+# The covariance s R + v u u' of a comparability ratio model holds its scale
+# (s for errors in units of `unit`) and adds the variance of the ratio, which
+# all observations of the old coding share.
 jp_new_error <- function(f, s, x0, v, cross = NULL) {
-  if (!is.null(cross) && any(cross != 0)) {
-    A <- cross %*% jp_weights(f$S)
-    return(list(A = A, v0 = pmax(v - rowSums(A * cross), 0)))
-  }
-  if (!is.matrix(f$S) || !is.null(s$vcov)) {
-    return(list(A = NULL, v0 = v))
-  }
   n <- length(f$x)
-  vi <- f$data$v[f$data$included]
-  if (all(is.na(vi))) vi <- rep(1, n)
-  c0 <- matrix(0, length(x0), n)
-  # The covariance s R + v u u' of a comparability ratio model holds its scale;
-  # the last observation, always of the new coding, shows it.
-  shared <- attr(f$S, "shared")
-  sc <- if (is.null(shared)) 1 else f$S[n, n] / vi[n]
+  c0 <- cross %||% matrix(0, length(x0), n)
   if (f$rho != 0) {
-    lag <- jp_new_lag(f, s, x0)
-    c0 <- sc * outer(sqrt(v), sqrt(vi)) * f$rho^lag
+    vi <- f$data$v[f$data$included]
+    if (all(is.na(vi))) vi <- rep(1, n)
+    c0 <- outer(sqrt(v), sqrt(vi)) * f$rho^jp_new_lag(f, s, x0)
   }
-  v0 <- sc * v
+  shared <- attr(f$S, "shared")
   if (!is.null(shared)) {
+    sc <- shared$s / shared$unit
     old <- x0 < f$jump_at
-    c0 <- c0 + shared$v * outer(old, shared$u)
-    v0 <- v0 + shared$v * old
+    c0 <- sc * c0 + shared$v * outer(old, shared$u)
+    v <- sc * v + shared$v * old
   }
   if (all(c0 == 0)) {
-    return(list(A = NULL, v0 = v0))
+    return(list(A = NULL, v0 = v))
   }
   A <- c0 %*% jp_weights(f$S)
-  list(A = A, v0 = pmax(v0 - rowSums(A * c0), 0))
+  list(A = A, v0 = pmax(v - rowSums(A * c0), 0))
 }
 
 # Distances between x0 and the included observations in the unit of the
@@ -381,10 +369,15 @@ jp_predict_new <- function(object, g, m, x0, level, range = NULL, Z = NULL,
                       upper = unit * lim[2L, ] / size)
   } else {
     f$S <- jp_own_cov(f, m)
-    mu <- jp_linkinv(m, eta)
-    known <- if (!is.null(obs)) jp_supplied_cov(object, g, obs, mu)
-    if (!is.null(known)) v <- known$v
-    err <- jp_new_error(f, s, x0, jp_new_variance(f, s, x0, mu, pop, se, v),
+    mu <- jp_linkinv(m, eta) / cr
+    known <- if (!is.null(obs)) jp_supplied_cov(f, s, obs, mu)
+    if (!is.null(known)) {
+      # The matrix comes before the standard error, as in the fit.
+      v <- known$v
+      se[!is.na(v)] <- NA_real_
+    }
+    err <- jp_new_error(f, s, x0,
+                        jp_new_variance(f, s, x0, mu, pop, se, v, cr),
                         known$cross)
     if (!is.null(err$A)) eta <- eta + drop(err$A %*% m$resid)
     es <- jp_error_scale(m, f$S)

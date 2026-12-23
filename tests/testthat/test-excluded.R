@@ -241,3 +241,86 @@ test_that("a zero count of an excluded observation stays zero", {
     expect_silent(ggplot2::ggplot_build(autoplot(f)))
   }
 })
+
+test_that("each series has its part of a supplied covariance", {
+  set.seed(27)
+  d <- data.frame(g = rep(c("b", "a"), each = 12), x = rep(1:12, 2))
+  d$y <- 60 + d$x + rnorm(24)
+  R <- function(rho) rho^abs(outer(1:12, 1:12, "-"))
+  C <- rbind(cbind(4 * R(0.6), 0 * R(0)), cbind(0 * R(0), R(0.3)))
+  C[5, ] <- 3 * C[5, ]
+  C[, 5] <- 3 * C[, 5]
+  fit <- function(i, ...) {
+    joinpoint(d[i, ], x, y, vcov = C[i, i], exclude = 5, kmax = 0,
+              ci_method = "parametric", known_variance = TRUE, ...)
+  }
+  e <- jp_excluded(fit(sample(24), by = "g"))
+  for (h in c("a", "b")) {
+    one <- jp_excluded(fit(which(d$g == h)))
+    expect_equal(limits(e[e$g == h, ]), limits(one), tolerance = 1e-8)
+  }
+})
+
+test_that("a shared comparability ratio adds to the supplied errors", {
+  set.seed(28)
+  n <- 20
+  x <- seq_len(n)
+  se <- 0.4 + 0.1 * x %% 4
+  V <- outer(se, se) * 0.5^abs(outer(x, x, "-"))
+  ratio <- 0.8
+  old <- as.numeric(x <= 10)
+  v <- 0.001 / ratio^2
+  y <- (30 + 0.6 * x + drop(t(chol(V)) %*% rnorm(n))) / ratio^old
+  d <- data.frame(x, y, se)
+  # One old and one new coding year inside the series, and the last year.
+  e <- c(5, 15, 20)
+  o <- x[-e]
+  z <- log(y * ratio^old)
+  X <- cbind(1, x)
+  gls <- function(C) {
+    W <- solve(C[o, o])
+    b <- solve(t(X[o, ]) %*% W %*% X[o, ], t(X[o, ]) %*% W %*% z[o])
+    r <- z[o] - X[o, ] %*% b
+    list(b = b, rss = drop(t(r) %*% W %*% r))
+  }
+  direct <- function(V) {
+    # s makes the residual sum of squares equal to its degrees of freedom.
+    # The excluded values enter the covariance by their expected values.
+    w <- y
+    C <- function(s) s * V / outer(w, w) + v * tcrossprod(old)
+    s <- exp(uniroot(function(l) gls(C(exp(l)))$rss - (length(o) - 2),
+                     c(-6, 6), tol = 1e-12)$root)
+    w[e] <- exp(drop(X[e, ] %*% gls(C(s))$b)) / ratio^old[e]
+    ref <- blup(z, x, C(s), e, known = TRUE)
+    half <- (ref[, 3] - ref[, 1]) * qt(0.975, length(o) - 2) / qnorm(0.975)
+    unname(exp(cbind(ref[, 1], ref[, 1] - half, ref[, 1] + half)) /
+             ratio^old[e])
+  }
+  fit <- function(...) {
+    jp_excluded(joinpoint(d, x, y, exclude = e, kmax = 0, jump = 10,
+                          comparability_ratio = ratio, cr_variance = 0.001,
+                          cr_covariance = "shared", ci_method = "parametric",
+                          ...))
+  }
+  expect_equal(limits(fit(se = se)), direct(diag(se^2)), tolerance = 1e-6)
+  expect_equal(limits(fit(vcov = V)), direct(V), tolerance = 1e-6)
+  expect_equal(limits(fit(vcov = diag(se^2))), direct(diag(se^2)),
+               tolerance = 1e-6)
+  # With both, the matrix is used, as in the fit.
+  expect_equal(limits(fit(se = se, vcov = V)), direct(V), tolerance = 1e-6)
+})
+
+test_that("projections keep the scale of a shared ratio covariance", {
+  set.seed(29)
+  d <- data.frame(x = 1:20, s = 0.5)
+  d$y <- exp(3 + 0.02 * d$x + rnorm(20, sd = 0.02))
+  d[1:10, c("y", "s")] <- d[1:10, c("y", "s")] / 0.8
+  fit <- function(...) {
+    joinpoint(d, x, y, kmax = 0, jump = 10, comparability_ratio = 0.8,
+              cr_variance = 0.001, ci_method = "parametric", ...)
+  }
+  a <- jp_project(fit(se = s))
+  b <- jp_project(fit(vcov = diag(d$s^2)))
+  expect_equal(b[c("estimate", "lower", "upper")],
+               a[c("estimate", "lower", "upper")], tolerance = 1e-8)
+})
