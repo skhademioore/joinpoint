@@ -13,10 +13,11 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7.5,
 ```
 
 The classical joinpoint model is a least squares fit to a rate, with
-joinpoints at the observed years. Three common situations stretch it: the
+joinpoints at the observed years. Four common situations stretch it: the
 data are counts and their likelihood is known, the series has a seasonal
-pattern that is not part of the trend, and the trend changes between two
-observations. This vignette shows the extensions that handle each.
+pattern that is not part of the trend, the trend changes between two
+observations, and the trend is that of patient survival. This vignette shows
+the extensions that handle each.
 
 ```{r}
 library(joinpoint)
@@ -227,6 +228,56 @@ APC depends on the search, the data do not settle the question, and the
 report should say so. Autocorrelated errors follow the elapsed time between
 observations and not their order.
 
+## Survival by year of diagnosis
+
+`jp_survival()` asks how the survival of patients changed over the year of
+their diagnosis (Yu et al. 2009). The data are life tables: for every year of
+diagnosis and every interval since diagnosis, the patients at risk, the deaths
+and the losses to follow-up. `jp_life_table()` makes them from individual
+records. The data here are simulated.
+
+```{r}
+distant <- subset(simulated_survival, stage == "Distant")
+tail(distant, 4)
+```
+
+Patients diagnosed in 2017 were followed for one year only. They still
+contribute to the trend, with the one interval they have.
+
+The logarithm of the hazard of death follows a segmented line over the year of
+diagnosis, with the same trend in all intervals. With the expected survival of
+comparable people the hazard is the excess hazard and survival is relative
+survival.
+
+```{r}
+fit_surv <- jp_survival(distant, year, interval, at_risk, deaths, losses,
+                        expected = expected, kmax = 2)
+fit_surv
+```
+
+The annual percent change describes the hazard, one number for each segment.
+The change of survival in percentage points depends on the time since
+diagnosis, and a `p` marks changes for which survival at one end of the range
+was not observed. The figure shows the same limit: the lines are dashed where
+survival is projected.
+
+```{r, fig.alt = "Relative survival to 1, 3 and 5 years by year of diagnosis in simulated data: flat until about 2004 and rising afterwards, with dashed lines for the last years"}
+autoplot(fit_surv)
+```
+
+A projection rests on the assumption that the hazards of all intervals follow
+one trend. The test compares it with trends that differ:
+
+```{r}
+jp_proportionality(fit_surv)$test
+```
+
+The dispersion allows for variation of the hazard from one year of diagnosis
+to the next. The published method leaves it out; with many patients its
+intervals are then too narrow and it finds joinpoints that are not there. See
+`?jp_survival` for the evidence, and `overdispersion = FALSE` for the published
+method.
+
 ## References
 
 Czajkowski M, Gill R, Rempala G (2008). Model selection in logistic
@@ -235,3 +286,7 @@ patterns. *Statistics in Medicine* 27:1508-1526.
 
 Hudson DJ (1966). Fitting segmented curves whose join points have to be
 estimated. *Journal of the American Statistical Association* 61:1097-1129.
+
+Yu B, Huang L, Tiwari RC, Feuer EJ, Johnson KA (2009). Modelling
+population-based cancer survival trends using join point models for grouped
+survival data. *Journal of the Royal Statistical Society Series A* 172:405-425.

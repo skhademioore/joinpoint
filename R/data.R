@@ -99,3 +99,32 @@
 #' @examples
 #' head(ontario_bmi)
 "ontario_bmi"
+
+#' Simulated life tables by year of diagnosis
+#'
+#' **Simulated data**, not from any registry: relative survival of cancer
+#' patients in two stages, by year of diagnosis from 1990 to 2017 and followed
+#' to the end of 2018, for up to five intervals of one year.
+#'
+#' The deaths were drawn from the model of [jp_survival()]. The excess hazard
+#' falls by 2.0% a year in the stage `Local` (a slope of -0.02 without a
+#' joinpoint). In the stage `Distant` the slope is -0.005 until 2004 and
+#' -0.06 afterwards (-0.5% and -5.8% a year). The hazard of each year of
+#' diagnosis also varies around the trend, with a standard deviation of 0.03
+#' on the log scale.
+#'
+#' @format A data frame with 260 rows and 7 columns:
+#' \describe{
+#'   \item{stage}{`Local` or `Distant`.}
+#'   \item{year}{Year of diagnosis.}
+#'   \item{interval}{Interval since diagnosis, in years.}
+#'   \item{at_risk}{Patients alive at the start of the interval.}
+#'   \item{deaths}{Deaths from any cause in the interval.}
+#'   \item{losses}{Patients whose follow-up ended in the interval.}
+#'   \item{expected}{Expected probability of surviving the interval.}
+#' }
+#' @source Simulated; the script is `data-raw/simulated_survival.R` in the
+#'   source repository.
+#' @examples
+#' head(simulated_survival)
+"simulated_survival"

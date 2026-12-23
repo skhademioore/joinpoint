@@ -70,6 +70,20 @@ reference:
   - read_seerstat
   - jp_settings
 
+- title: Survival by year of diagnosis
+  desc: >
+    Joinpoint models for life tables by year of diagnosis: trends of the
+    hazard of death, annual change of survival, and life tables from
+    individual records.
+  contents:
+  - jp_survival
+  - survival_change
+  - predict.jp_survival
+  - jp_proportionality
+  - jp_life_table
+  - autoplot.jp_survival
+  - tidy.jp_survival
+
 - title: Trend estimates
   desc: >
     Segment APCs, AAPCs and joinpoint locations with their confidence
@@ -126,6 +140,7 @@ reference:
   contents:
   - us_mortality
   - ontario_bmi
+  - simulated_survival
   - std_populations
 
 articles:
