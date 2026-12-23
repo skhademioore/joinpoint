@@ -859,6 +859,11 @@ jp_bayes <- function(data, x, y = NULL, by = NULL, se = NULL, count = NULL,
   if (is.null(yn) && !is.null(cn) && !is.null(pn) && type == "rate") {
     type <- "crude_rate"
   }
+  # Zero in any form (0L, a named zero) means independent errors.
+  if (is.numeric(autocorrelation) && length(autocorrelation) == 1L &&
+      isTRUE(autocorrelation == 0)) {
+    autocorrelation <- 0
+  }
   if (counts) {
     if (is.null(cn) || is.null(pn) || !is.null(yn) || !is.null(sen) || !log ||
         !identical(autocorrelation, 0) || known_variance) {

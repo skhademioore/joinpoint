@@ -92,6 +92,9 @@ test_that("settings that are not available are refused before sampling", {
   expect_error(jp_bayes(d, x, r, family = "poisson"), "count")
   expect_error(jp_bayes(d, x, count = n, population = p, family = "poisson",
                         autocorrelation = 0.3), "independent errors")
+  # An integer zero is independent errors and passes on to the next check.
+  expect_error(jp_bayes(d, x, count = n, population = p, family = "poisson",
+                        autocorrelation = 0L, kmin = 2, kmax = 1), "kmin")
   expect_error(jp_bayes(d, x, r, known_variance = TRUE), "standard errors")
   expect_error(jp_bayes(d, x, r, kmin = 2, kmax = 1), "kmin")
   expect_error(jp_bayes(d, x, r, iter_sampling = 0), "iter_sampling")
