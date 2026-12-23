@@ -35,7 +35,8 @@ test_that("every resample is analyzed as joinpoint() would", {
     a <- log1p(sapply(r, function(z) aapc(z)$estimate) / 100)
     s <- log1p(sapply(r, function(z) utils::tail(apc(z)$estimate, 1)) / 100)
     th <- rbind(a, s)
-    expect_equal(u$trends$mean, 100 * expm1(unname(rowMeans(th))))
+    # The mean is that of the percent changes, not of the log slopes.
+    expect_equal(u$trends$mean, unname(rowMeans(100 * expm1(th))))
     q <- apply(th, 1, stats::quantile, c(0.025, 0.975), names = FALSE)
     expect_equal(u$trends$lower, 100 * expm1(unname(q[1, ])))
     expect_equal(u$trends$upper, 100 * expm1(unname(q[2, ])))
