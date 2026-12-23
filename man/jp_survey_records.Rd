@@ -20,7 +20,9 @@ jp_survey_records(
   standard = NULL,
   scale = c("response", "logit"),
   smooth = FALSE,
-  lonely_psu = NULL
+  lonely_psu = NULL,
+  adjust = NULL,
+  reference = NULL
 )
 }
 \arguments{
@@ -51,10 +53,20 @@ years stand for the same clusters? See Details.}
 \item{standard}{With \code{age}: the name of one of the \link{std_populations} or a
 vector named by age group, as in \code{\link[=age_adjust]{age_adjust()}}.}
 
-\item{scale, smooth}{See \code{\link[=jp_survey]{jp_survey()}}.}
+\item{scale}{See \code{\link[=jp_survey]{jp_survey()}}.}
+
+\item{smooth}{Stabilize a covariance estimated from few clusters; see
+Details.}
 
 \item{lonely_psu}{What to do with strata that have one cluster; see
 Details.}
+
+\item{adjust}{Optional one sided formula of covariates of the records, for
+example \code{~ sex + age_group}; see Details. Means and proportions only.}
+
+\item{reference}{With \code{adjust}: a data frame of one row with the covariate
+values of the reference. By default the weighted means of the covariate
+columns (for a factor the shares of its levels) over all records used.}
 }
 \value{
 A data frame of class \code{jp_estimates}, as from \code{\link[=jp_survey]{jp_survey()}}.
@@ -99,11 +111,40 @@ sample. Joining similar strata before the analysis is often better.
 share of the standard population. The covariance follows from that of all
 age groups and years. Every age group needs records in every year and series.
 
+\strong{Adjustment for covariates.} With \code{adjust} the yearly values come from a
+weighted regression of the records of each series, with a separate effect
+for every year and the covariates: on the log scale with the variance
+proportional to the mean (\code{quasipoisson()}), so that proportions keep a
+log link, or with \code{scale = "logit"} a logistic regression. The values are
+the predictions of every year at one \code{reference}, and their covariance is
+the design-based one of the regression, as from \code{survey::svyglm()}. They
+show how the outcome changes among people with equal covariates. If the
+trend of the population as a whole is of interest, changes in its
+composition are part of it: then do not adjust.
+
+The effects of the covariates are taken as the same in every year. The
+reference therefore moves the level of the series and not its percent
+changes (with \code{scale = "logit"}, those of the odds); with \code{smooth = TRUE}
+this holds only approximately. The assumption is tested against effects
+that change steadily over the years (Wald test with the degrees of freedom
+of the design), with a warning when it is rejected at 5\%. Separate series
+for the levels of the covariate (\code{by}) are then better. A year without any
+event has no logarithm and is an error here.
+
 The degrees of freedom are the clusters less the strata. When a series is
 present in only some of the clusters they are counted in those, and the
 smallest number of all series is used. As in \code{\link[=jp_survey]{jp_survey()}}, a warning is
-given when they are too few for the covariance; \code{smooth = TRUE} stabilizes
-it.
+given when they are too few for the covariance.
+
+Few clusters make the variance of every year uncertain too, and years with
+a variance that is too small by chance get too much weight, which produces
+false joinpoints. \code{smooth = TRUE} therefore draws the correlations towards
+their average, as in \code{\link[=jp_survey]{jp_survey()}}, and also the variances towards those of
+independent records times one design effect for the whole series. The
+weight is estimated: it is 1 when the design effects of the years differ no
+more than expected from their degrees of freedom. In simulations with 12 to
+40 clusters this brought the number of joinpoints and the APC intervals
+closer to their nominal values, but not fully.
 }
 \examples{
 \dontshow{if (requireNamespace("survey", quietly = TRUE)) withAutoprint(\{ # examplesIf}
@@ -120,6 +161,13 @@ smoking <- jp_survey_records(d, year, smoker, weights = ~weight,
                              repeated = TRUE)
 fit <- joinpoint(smoking, kmax = 1, ci_method = "parametric")
 apc(fit)
+
+# Adjusted for sex
+d$sex <- rep(c("F", "M"), length.out = nrow(d))
+adjusted <- jp_survey_records(d, year, smoker, weights = ~weight,
+                              cluster = ~area, strata = ~stratum,
+                              repeated = TRUE, adjust = ~sex)
+head(adjusted, 3)
 \dontshow{\}) # examplesIf}
 }
 \seealso{

@@ -311,7 +311,7 @@ jp_plain_estimates <- function(d) {
   plain <- jp_plain_estimates(x)
   rows <- nargs() - (!missing(drop)) > 2L
   if (rows && !missing(i)) {
-    if (is.logical(i)) i <- which(i)
+    if (is.logical(i)) i <- which(rep_len(i, nrow(x)))
     row <- unname(row[i])
   }
   out <- if (!rows) {

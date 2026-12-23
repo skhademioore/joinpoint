@@ -141,3 +141,140 @@ test_that("strata with one cluster and incomplete designs are explained", {
   d$w[1] <- NA
   expect_error(est(d, y, repeated = TRUE), "Missing values in `weights`")
 })
+
+test_that("adjusted values are those of a regression with a year effect", {
+  skip_if_not_installed("survey")
+  d <- records()
+  d$age <- 20 + seq_len(nrow(d)) %% 50
+  d$group <- ifelse(d$person < 3, "a", "b")
+  des <- survey::svydesign(~area, strata = ~stratum, weights = ~w, data = d,
+                           nest = TRUE)
+  at <- data.frame(sex = "M", age = 40)
+  # Both stop the iterations early, at slightly different points.
+  same_glm <- function(e, design, i = TRUE) {
+    m <- suppressWarnings(survey::svyglm(
+      y ~ 0 + factor(year) + I(sex == "F") + I(age - 40), design = design,
+      family = quasipoisson()))
+    b <- unname(coef(m)[1:6])
+    p <- exp(b)
+    e <- e[i, ]
+    expect_equal(e$estimate, p, tolerance = 1e-6)
+    expect_equal(attr(e, "vcov"), vcov(m)[1:6, 1:6] * outer(p, p),
+                 tolerance = 1e-4, ignore_attr = TRUE)
+  }
+  a <- est(d, y, repeated = TRUE, adjust = ~ sex + age, reference = at)
+  same_glm(a, des)
+  # One series among several is a domain of the design.
+  b <- est(d, y, by = "group", repeated = TRUE, adjust = ~ sex + age,
+           reference = at)
+  same_glm(b, subset(des, group == "b"), b$group == "b")
+  rep <- survey::as.svrepdesign(des, type = "JKn")
+  same_glm(suppressWarnings(jp_survey_records(
+    rep, year, y, adjust = ~ sex + age, reference = at)), rep)
+  # Log odds.
+  l <- est(d, y, repeated = TRUE, adjust = ~ sex + age, reference = at,
+           scale = "logit")
+  m <- suppressWarnings(survey::svyglm(
+    y ~ 0 + factor(year) + I(sex == "F") + I(age - 40), design = des,
+    family = quasibinomial()))
+  expect_equal(l$estimate, unname(coef(m)[1:6]), tolerance = 1e-6)
+  expect_equal(attr(l, "vcov"), vcov(m)[1:6, 1:6], tolerance = 1e-4,
+               ignore_attr = TRUE)
+})
+
+test_that("a balanced covariate hardly changes the estimates", {
+  skip_if_not_installed("survey")
+  d <- records()
+  a <- est(d, y, repeated = TRUE)
+  b <- est(d, y, repeated = TRUE, adjust = ~sex)
+  expect_equal(b$estimate, a$estimate, tolerance = 0.02)
+  expect_equal(b$se, a$se, tolerance = 0.05)
+  # Few new clusters every year.
+  few <- d[d$area %in% c(1, 2, 5, 6), ]
+  new <- function(...) {
+    jp_survey_records(few, year, y, weights = ~w, cluster = ~area,
+                      strata = ~stratum, repeated = FALSE, ...)
+  }
+  expect_warning(new(), "too few for reliable")
+  expect_silent(new(smooth = TRUE))
+})
+
+test_that("the reference moves the level of adjusted values, not the trend", {
+  skip_if_not_installed("survey")
+  d <- records()
+  f <- function(...) {
+    e <- est(d, y, repeated = TRUE, adjust = ~sex, ...)
+    list(e = e, fit = suppressWarnings(
+      joinpoint(e, kmax = 1, ci_method = "parametric")))
+  }
+  a <- f()
+  b <- f(reference = data.frame(sex = "M"))
+  expect_gt(max(abs(a$e$estimate / b$e$estimate - 1)), 1e-4)
+  expect_equal(diff(log(a$e$estimate)), diff(log(b$e$estimate)),
+               tolerance = 1e-6)
+  # The covariance changes by terms that the intercept absorbs.
+  for (k in 0:1) {
+    expect_equal(apc(a$fit, k)[c("estimate", "lower", "upper")],
+                 apc(b$fit, k)[c("estimate", "lower", "upper")],
+                 tolerance = 1e-5)
+  }
+})
+
+test_that("adjusted values that cannot be trusted are refused or reported", {
+  skip_if_not_installed("survey")
+  d <- records()
+  adj <- function(d, f = ~sex, ...) {
+    jp_survey_records(d, year, y, weights = ~w, cluster = ~area,
+                      strata = ~stratum, repeated = TRUE, smooth = TRUE,
+                      adjust = f, ...)
+  }
+  expect_silent(adj(d))
+  z <- d
+  z$y[z$year == 2004] <- 0
+  expect_error(adj(z), "No events in 2004")
+  z <- d
+  z$y[z$sex == "M"] <- 0
+  expect_error(adj(z), "no finite estimates")
+  z <- d
+  z$copy <- z$sex
+  expect_error(adj(z, ~ sex + copy), "linearly dependent")
+  # A sex difference that turns around.
+  set.seed(4)
+  up <- (d$year - 2003.5) * ifelse(d$sex == "M", .4, -.4)
+  z$y <- rbinom(nrow(d), 1, plogis(up))
+  expect_warning(adj(z), "change over the years")
+  expect_error(adj(d, ~year), "time or a by-variable")
+  expect_error(adj(d, reference = 1), "one row with sex")
+  expect_error(adj(d, age = age, standard = c("0-39" = 1, "40+" = 1)),
+               "without `denominator`")
+})
+
+test_that("smoothing draws the variances towards one design effect", {
+  skip_if_not_installed("survey")
+  d <- records()
+  r <- function(e, e0) 2 * log(e$se / e0$se)
+  for (f in list(NULL, ~sex)) {
+    raw <- est(d, y, repeated = TRUE, adjust = f)
+    smooth <- est(d, y, repeated = TRUE, adjust = f, smooth = TRUE)
+    plain <- suppressWarnings(jp_survey_records(d, year, y, weights = ~w,
+                                                adjust = f))
+    a <- r(raw, plain)
+    b <- r(smooth, plain)
+    expect_equal(smooth$estimate, raw$estimate)
+    # 24 clusters in 6 strata every year.
+    w <- min(1, trigamma(18 / 2) / var(a))
+    expect_equal(b, a + w * (mean(a) - a), tolerance = 1e-4)
+  }
+  # One design effect when the differences are within chance, and nearly
+  # the estimated variances when they are not.
+  one <- factor(c(1, 1, 1))
+  V <- jp_smooth_variances(diag(c(1, 1.2, 0)), c(1, 1, 1), one, rep(5, 3))
+  expect_equal(diag(V), c(sqrt(1.2), sqrt(1.2), 0))
+  V <- jp_smooth_variances(diag(c(1, 5, 30)), c(1, 1, 1), one, rep(500, 3))
+  expect_equal(diag(V), c(1, 5, 30), tolerance = 0.01)
+  # New clusters every year count within the year.
+  des <- survey::svydesign(~cl, weights = ~1,
+                           data = data.frame(cl = 1:6, t = c(1, 1, 1, 1, 2, 2)))
+  expect_equal(jp_cell_df(des, factor(des$variables$t), 0),
+               c(3, 1))
+})

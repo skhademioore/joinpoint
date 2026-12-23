@@ -101,6 +101,7 @@ jp_report(fit, "report.qmd")               # Quarto report (also .Rmd, .html, .d
 | Continuous joinpoints, exact least squares | `continuous = TRUE` | Hudson (1966) |
 | Poisson and logistic joinpoint models, exact maximum likelihood, optional quasi-likelihood dispersion | `family = `, `overdispersion = ` | Czajkowski et al. (2008) |
 | Covariates such as seasonal terms | `covariates = ` | |
+| Complex surveys: estimates of the survey package, or individual records with weights, strata, clusters or replicate weights, optionally adjusted for covariates | `jp_survey()`, `jp_survey_records()` | |
 | BIC, BIC3, weighted BIC and its alternative, data dependent selection | `method = ` | Kim et al. (2023) |
 | Modified BIC | `method = "mbic"` | Zhang and Siegmund (2007) |
 | Sequential permutation test | `method = "permutation"` | Kim et al. (2000) |
@@ -128,7 +129,8 @@ standard errors (`se = `) or covariance matrix (`vcov = `).
 and clusters or replicate weights.
 
 Not covered: Bayesian joinpoint models, joinpoint models for survival data,
-and joinpoint models fitted to the individual records of a survey.
+and the search for joinpoints in the individual records of a survey in a
+single step (`jp_survey_records()` works in two).
 
 The grid search is written in C++ and evaluates each candidate model from
 cross products only, so permutation tests and empirical quantile
