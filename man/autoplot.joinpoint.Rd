@@ -54,9 +54,9 @@ empirical quantile resamples, when available.}
 location.}
 
 \item{error_bars}{Draw 95\% confidence intervals of the observed values:
-exact Poisson or binomial limits for rates, proportions and counts
-calculated from counts with Poisson or binomial variation, otherwise the
-observed value plus or minus 1.96 standard errors (when standard errors
+exact Poisson or binomial limits for counts with Poisson variation and
+for rates, proportions and percents calculated from counts, unless their
+standard errors were given (\code{se}); otherwise the observed value plus or minus 1.96 standard errors (when standard errors
 are available). On a log axis a lower limit at or below zero runs to
 the bottom of the panel.}
 

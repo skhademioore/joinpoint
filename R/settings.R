@@ -69,12 +69,13 @@ jp_valid_control <- function(control, log) {
 #' the settings ask for age adjusted rates calculated from age specific
 #' counts, [age_adjust()] is applied first. Arguments in `...` replace those
 #' of the file. A new `y` drops the standard errors of the old one unless
-#' `se` is given too, and Poisson variance or a Poisson or binomial `family`
-#' uses the count and population columns.
+#' `se` is given too, and has the type that its name shows unless `type` is
+#' given. Poisson variance or a Poisson or binomial `family` uses the count
+#' and population columns.
 #'
-#' The settings are lost when rows of the data are selected, as is usual for
-#' attributes of data frames. Give the original object and the selected rows
-#' as `data`.
+#' The settings are an attribute of the data, which some operations keep and
+#' others, such as [subset()], drop. When they are lost, give the original
+#' object and the changed data as `data`.
 #'
 #' @param object Imported data, or their settings.
 #' @param data Data to fit instead of the imported data, with the same
@@ -125,8 +126,8 @@ jp_settings <- function(object) {
   s <- attr(object, "joinpoint", exact = TRUE)
   if (!inherits(s, "jp_settings")) {
     stop("No joinpoint settings found. They come with imported data and are ",
-         "lost when rows are selected: give the original object, and the ",
-         "selected rows as `data`.", call. = FALSE)
+         "lost in some operations, such as subset(): give the original ",
+         "object, and the changed data as `data`.", call. = FALSE)
   }
   s
 }
@@ -199,6 +200,18 @@ jp_replace <- function(old, new) {
 # caller replaced.
 jp_match_columns <- function(args, new, roles) {
   given <- names(new)
+  if ("y" %in% given && !"type" %in% given) {
+    # The type and a variance from counts belong to the old response.
+    type <- jp_statistic_type(new$y %||% "")
+    if (!is.na(type)) args$type <- type
+    if (identical(args$variance, "poisson") && !"variance" %in% given &&
+        !type %in% c("crude_rate", "count")) {
+      message("Poisson variance is for counts and crude rates and is not ",
+              "used with the new `y`.")
+      args$variance <- NULL
+      for (nm in setdiff(c("count", "population"), given)) args[[nm]] <- NULL
+    }
+  }
   if ("y" %in% given && !"se" %in% given && !is.null(args$se)) {
     message("The standard errors of the file belong to another column and ",
             "are not used with the new `y`; give `se` if there are any.")

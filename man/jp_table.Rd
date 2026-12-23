@@ -18,11 +18,13 @@ joinpoints, or \code{"all"} for every fitted model.}
 \item{aapc}{Append the AAPC rows.}
 }
 \value{
-A data frame of character columns.
+A data frame. The trend, period, estimates and p values are
+character columns; the by-variables keep their type and \code{Model} is a
+number.
 }
 \description{
 Formats the APCs of the segments (slopes for linear models) and the
-AAPCs (AACs) of the final, or a given, model as a character table with
+AAPCs (AACs) of the final, or a given, model as a table of text with
 estimates, confidence intervals and p values, ready for
 \code{knitr::kable()} or other table packages. With \code{model = "all"}, the
 columns \code{Model} (number of joinpoints) and \code{Final} identify the model of

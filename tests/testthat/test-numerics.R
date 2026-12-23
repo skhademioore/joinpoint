@@ -236,6 +236,33 @@ test_that("a constant series has an exact zero trend", {
   expect_true(a$lower <= 0 && a$upper >= 0)
 })
 
+test_that("a constant series has p = 1, whatever the rounding", {
+  # The logarithm of 1 is exactly zero, those of 10 and 3.7 are rounded.
+  cases <- expand.grid(y = c(1, 10, 3.7), log = c(TRUE, FALSE),
+                       ci = c("parametric", "empirical"),
+                       stringsAsFactors = FALSE)
+  for (i in seq_len(nrow(cases))) {
+    z <- cases[i, ]
+    f <- joinpoint(data.frame(x = 1:8, y = z$y), x, y, log = z$log, kmax = 0,
+                   ci_method = z$ci, control = jp_control(n_resample = 100))
+    for (a in list(apc(f), aapc(f))) {
+      expect_equal(a$estimate, 0)
+      expect_equal(a$p_value, 1)
+      expect_equal(a$statistic, if (z$ci == "parametric") 0 else NA_real_)
+      expect_false(a$significant)
+    }
+    e <- model_estimates(f)
+    slope <- e$parameter == "Slope 1"
+    expect_equal(c(e$statistic[slope], e$p_value[slope]), c(0, 1))
+    expect_false(any(is.nan(e$statistic)))
+    expect_false(any(grepl("NaN|0[*]", capture.output(print(f)))))
+    expect_equal(jp_table(f)$p, c("1.000", "1.000"))
+  }
+  # Two observations leave no degrees of freedom: nothing is tested.
+  f <- L(data.frame(x = 1:2, y = 1), kmax = 0)
+  expect_true(all(is.na(c(apc(f)$p_value, aapc(f)$p_value))))
+})
+
 test_that("an unidentified joinpoint gets the whole admissible interval", {
   d <- data.frame(x = 1:20, y = 3 + .7 * (1:20))
   j <- joinpoints(L(d, kmin = 1, kmax = 1, method = "bic",

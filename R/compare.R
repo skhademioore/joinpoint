@@ -278,6 +278,10 @@ jp_compare <- function(object, type = c("parallel", "coincidence"),
   if (!is.null(aapc)) rownames(aapc) <- NULL
   structure(out, class = c("jp_comparison", "data.frame"), type = type,
             aapc = aapc, fits = nulls, p_adjust = p_adjust, permute = permute,
+            settings = list(type = type, alpha = alpha, n_perm = n_perm,
+                            seed = seed, p_adjust = p_adjust,
+                            permute = permute, aapc_pairs = aapc_pairs,
+                            aapc_variance = aapc_variance),
             object = object)
 }
 
@@ -528,5 +532,5 @@ autoplot.jp_comparison <- function(object, log_y = FALSE, ...) {
 # The comparison table without its class and attributes.
 jp_plain <- function(x) {
   structure(x, class = "data.frame", type = NULL, aapc = NULL, fits = NULL,
-            permute = NULL, object = NULL)
+            permute = NULL, settings = NULL, object = NULL)
 }

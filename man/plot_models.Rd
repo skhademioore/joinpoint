@@ -20,8 +20,11 @@ A ggplot object.
 }
 \description{
 The best fitting model for every number of joinpoints of one cohort,
-either as small multiples (the selection statistic in each panel title)
+either as small multiples (the selection criterion in each panel title)
 or overlaid in one panel, with the final selected model highlighted.
+When the number of joinpoints was selected by tests or by data dependent
+selection, the title of the selected model names the method, and the titles
+show the BIC for information only.
 }
 \examples{
 tb <- subset(us_mortality, cause == "Tuberculosis")

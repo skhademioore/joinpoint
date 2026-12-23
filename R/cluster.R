@@ -223,6 +223,15 @@ jp_cluster <- function(data, x, count, population, age, standard, by = NULL,
   pn <- jp_col(substitute(population), data, "population")
   an <- jp_col(substitute(age), data, "age")
   dn <- jp_col(substitute(delay), data, "delay")
+  # The column, name or weights of the standard, kept with the settings.
+  std_used <- if (!missing(standard)) {
+    e <- substitute(standard)
+    if (is.name(e) && as.character(e) %in% names(data)) {
+      as.character(e)
+    } else {
+      standard
+    }
+  }
   if (missing(standard) && order == "none") {
     # Fixed weights: the share of each group in the population of all times,
     # so that shifts of population between groups make no trend.
@@ -310,7 +319,10 @@ jp_cluster <- function(data, x, count, population, age, standard, by = NULL,
     compression = tab("compression"), selection = tab("selection"),
     clusters = tab("clusters"), madwd = tab("madwd"), rates = rates,
     fit = fit,
-    settings = list(standardize = standardize, min_count = min_count,
+    settings = list(count = cn, population = pn, age = an, delay = dn,
+                    standard = std_used, compression = compression,
+                    madwd = madwd,
+                    standardize = standardize, min_count = min_count,
                     max_clusters = max_clusters, kmin = kmin, kmax = kmax,
                     method = method, final_method = final_method,
                     rate_per = rate_per, order = order,

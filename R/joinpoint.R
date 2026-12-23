@@ -921,7 +921,9 @@ joinpoint <- function(data, x, y = NULL, by = NULL, se = NULL, count = NULL,
         contrasts = attr(Z0, "contrasts"), center = ctr
       )
     }
-    if (!is.null(vcov)) spec$vcov <- vcov[i[d$row], i[d$row], drop = FALSE]
+    # From here on `row` counts the rows of `data`, not those of the cohort.
+    d$row <- i[d$row]
+    if (!is.null(vcov)) spec$vcov <- vcov[d$row, d$row, drop = FALSE]
     if (!is.null(jump)) {
       spec$jump <- jump + shift
       if (!is.null(comparability_ratio)) {

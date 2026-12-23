@@ -139,14 +139,21 @@ jp_obs_ci <- function(object, f) {
   hi <- d$r + 1.96 * d$se
   cnt <- d$count
   pop <- d$population
-  counted <- s$family != "gaussian" || identical(s$variance, "poisson")
+  # Standard errors calculated from counts are those of Poisson or binomial
+  # variation too.
+  counted <- s$family != "gaussian" || identical(s$variance, "poisson") ||
+    (is.null(s$se) && is.null(s$y) && s$type != "count")
+  # Counts given as the response; a zero was replaced by one half.
+  if (s$type == "count" && !is.null(s$y)) cnt <- ifelse(d$corrected, 0, d$r)
   ok <- counted & is.null(s$comparability_ratio) & is.finite(cnt) & cnt >= 0
   if (any(ok)) {
     if (s$type == "crude_rate" && any(is.finite(pop))) {
       ok <- ok & is.finite(pop) & pop > 0
-      lo[ok] <- s$rate_per * ifelse(cnt[ok] > 0, stats::qgamma(0.025, cnt[ok]),
-                                    0) / pop[ok]
-      hi[ok] <- s$rate_per * stats::qgamma(0.975, cnt[ok] + 1) / pop[ok]
+      # A supplied rate can have another multiplier than `rate_per`.
+      per <- s$rate_per / pop[ok]
+      if (!is.null(s$y)) per <- ifelse(cnt[ok] > 0, d$r[ok] / cnt[ok], per)
+      lo[ok] <- per * ifelse(cnt[ok] > 0, stats::qgamma(0.025, cnt[ok]), 0)
+      hi[ok] <- per * stats::qgamma(0.975, cnt[ok] + 1)
     } else if (s$type %in% c("proportion", "percent")) {
       ok <- ok & is.finite(pop) & pop >= cnt & pop > 0
       mult <- if (s$type == "percent") 100 else 1
@@ -259,9 +266,9 @@ jp_plot_data <- function(object, model, cohorts = NULL, digits = 1,
 #' @param joinpoint_ci Shade the confidence interval of each joinpoint
 #'   location.
 #' @param error_bars Draw 95% confidence intervals of the observed values:
-#'   exact Poisson or binomial limits for rates, proportions and counts
-#'   calculated from counts with Poisson or binomial variation, otherwise the
-#'   observed value plus or minus 1.96 standard errors (when standard errors
+#'   exact Poisson or binomial limits for counts with Poisson variation and
+#'   for rates, proportions and percents calculated from counts, unless their
+#'   standard errors were given (`se`); otherwise the observed value plus or minus 1.96 standard errors (when standard errors
 #'   are available). On a log axis a lower limit at or below zero runs to
 #'   the bottom of the panel.
 #' @param log_y Use a logarithmic y axis.
@@ -587,8 +594,11 @@ plot.joinpoint <- function(x, ...) {
 #' Plot all fitted models
 #'
 #' The best fitting model for every number of joinpoints of one cohort,
-#' either as small multiples (the selection statistic in each panel title)
+#' either as small multiples (the selection criterion in each panel title)
 #' or overlaid in one panel, with the final selected model highlighted.
+#' When the number of joinpoints was selected by tests or by data dependent
+#' selection, the title of the selected model names the method, and the titles
+#' show the BIC for information only.
 #'
 #' @param object A `joinpoint` object.
 #' @param cohort Index of the cohort to draw.
@@ -606,10 +616,15 @@ plot_models <- function(object, cohort = 1L, overlay = FALSE, ncol = NULL) {
   crit <- f$criteria
   stat <- switch(f$method, wbic = "wbic", wbic_alt = "wbic_alt",
                  mbic = "mbic", bic3 = "bic3", "bic")
+  # These methods select by tests or rules, for which a model has no value.
+  by <- switch(f$method, permutation = " by the permutation test",
+               lrt = " by the likelihood ratio test",
+               dds = " by data dependent selection", "")
   ks <- as.numeric(names(f$models))
   titles <- vapply(ks, function(k) {
     sprintf("%d joinpoint%s%s\n%s = %s", k, if (k == 1) "" else "s",
-            if (k == f$k_selected) " (selected)" else "", jp_crit_label(stat),
+            if (k == f$k_selected) paste0(" (selected", by, ")") else "",
+            jp_crit_label(stat),
             formatC(crit[[stat]][crit$joinpoints == k], digits = 3,
                     format = "f"))
   }, character(1))

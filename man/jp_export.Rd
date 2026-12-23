@@ -79,9 +79,16 @@ data dependent selection, MADWD and the final selected models with their
 search limits), coefficient covariances, jump estimates, pairwise and
 AAPC comparisons, projections, clustering tables, skipped cohorts, the centered
 covariate design, a supplied covariance matrix and every setting of the
-run. \code{saveRDS()} keeps the complete fitted object.
+run, including those of the comparison (named \code{comparison_...}), the
+projection (\code{projection_...}) and the clustering (\code{cluster_...}).
+\code{saveRDS()} keeps the complete fitted object.
 }
 \details{
+The rows and columns of the supplied covariance matrix are in the order of
+the observations of the final model in \code{Data}, excluded ones included,
+whatever their order in the input. The two files can be used together to
+fit the model again.
+
 The files of an earlier export to the same directory with the same
 prefix that this export does not write (tables that do not apply to this
 fit) are removed, so the directory always holds one consistent set.
@@ -108,7 +115,8 @@ follows an APC that differs significantly from zero. Joinpoints between
 observations are found in \code{Model.Estimates} only.
 \item \code{Model.Selection} holds the sequence of tests for the permutation test
 and the criteria of every model for the other methods. The number of
-permutations includes the observed data. The modified BIC, the weighted
+permutations includes the observed data, except for a test that stopped
+early, where it is the number of simulated data sets. The modified BIC, the weighted
 BIC of \code{method = "wbic_alt"} and the measures of the data dependent
 selection have no known column.
 }

@@ -172,3 +172,37 @@ test_that("comparisons and clusters have tidy() methods", {
   expect_equal(generics::tidy(cl)$estimate, apc(cl$fit)$estimate)
   expect_equal(names(generics::tidy(cl))[1], "cluster")
 })
+
+test_that("empirical standard errors are those of the percent changes", {
+  skip_if_not_installed("generics")
+  d <- data.frame(x = 1:12, y = c(1, 100, 2, 150, 3, 250, 1, 50, 9, 80, 4, 60))
+  f <- joinpoint(d, x, y, kmin = 1, kmax = 1,
+                 control = jp_control(n_resample = 200, aapc_last = 5))
+  m <- f$fits[[1L]]$models[["1"]]
+  pct <- 100 * expm1(m$eq$slopes)
+  expect_equal(generics::tidy(f)$std.error, unname(apply(pct, 2, stats::sd)))
+  # Average slopes over the full range and the last five observations, from
+  # the fitted trend at the ends of each range.
+  value <- function(x) {
+    m$eq$slopes[, 1] * pmin(x, m$eq$tau[, 1]) +
+      m$eq$slopes[, 2] * pmax(x - m$eq$tau[, 1], 0)
+  }
+  avg <- function(a) stats::sd(100 * expm1((value(12) - value(a)) / (12 - a)))
+  expect_equal(generics::tidy(f, "aapc")$std.error, c(avg(1), avg(8)))
+  f <- joinpoint(d, x, y, kmax = 0, log = FALSE,
+                 control = jp_control(n_resample = 200))
+  expect_equal(generics::tidy(f)$std.error,
+               stats::sd(f$fits[[1L]]$models[["0"]]$eq$slopes))
+})
+
+test_that("coefficients take any valid confidence level", {
+  skip_if_not_installed("generics")
+  d <- data.frame(x = 1:8, y = c(1, 8, 1, 6, 3, 11, 7, 20))
+  f <- joinpoint(d, x, y, kmax = 0, ci_method = "parametric")
+  a <- generics::tidy(f, "coefficients", conf.level = 0.8)
+  expect_equal(a$conf.high, a$estimate + stats::qt(0.9, 6) * a$std.error)
+  for (l in list(0, 1, 1.1, NA, "a", c(0.8, 0.9))) {
+    expect_error(generics::tidy(f, "coefficients", conf.level = l),
+                 "between 0 and 1")
+  }
+})

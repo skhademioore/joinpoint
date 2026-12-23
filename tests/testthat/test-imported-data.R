@@ -69,7 +69,8 @@ test_that("an export becomes labelled data with roles", {
   s <- jp_settings(x)
   expect_equal(s$arguments, list(
     x = "Year of diagnosis - 2000-2011", by = "Sex",
-    y = "Age-Adjusted Rate", type = "rate", se = "Standard Error"
+    y = "Age-Adjusted Rate", type = "rate", se = "Standard Error",
+    rate_per = 1e5
   ), ignore_attr = TRUE)
   expect_equal(nrow(s$unused), 0)
   expect_equal(s$session$Title, "First; Second")
@@ -551,4 +552,177 @@ test_that("the sample analysis of the NCI Joinpoint software is reproduced", {
   expect_equal(b[c("start", "end")], a[c("start", "end")])
   expect_equal(round(b$estimate, 2), c(-2.79, -1.44))
   expect_equal(b$lower > 0 | b$upper < 0, c(TRUE, FALSE))
+})
+
+# One series of 8 years with the given statistics as columns.
+write_statistics <- function(d, ..., env = parent.frame()) {
+  write_export(temp_dir(env), as_rows(cbind(1:8, d)), variables = c(
+    "Var1Name=Year of diagnosis", "Var1Dimension=Row",
+    paste0("Var", seq_along(d) + 1L, "Name=", names(d))
+  ), formats = ini(paste0(1:8, "=", 2001:2008),
+                   head = "Format=Year of diagnosis"), session = c(...))
+}
+statistics <- function() {
+  data.frame(Count = c(0, 11:17), Population = 1000,
+             `Crude Rate` = c(0, 11:17), `Crude Rate Standard Error` = 1:8,
+             `Age-Adjusted Rate` = 21:28,
+             `Age-Adjusted Rate Standard Error` = 8:1,
+             Percent = 31:38, `Percent Standard Error` = 0.1 * 1:8,
+             check.names = FALSE)
+}
+args_of <- function(d, ...) {
+  jp_settings(suppressMessages(read_seerstat(write_statistics(d, ...))))$arguments
+}
+
+test_that("given and calculated rates have the unit of the file", {
+  # write_export() announces rates per 100000; the first value counts.
+  per <- function(d, ...) {
+    dic <- write_statistics(d, ...)
+    lines <- sub("PER=100000", "Per=1000", readLines(dic), ignore.case = TRUE)
+    writeLines(lines, dic)
+    suppressMessages(read_seerstat(dic))
+  }
+  run <- function(x, ...) jp_run(x, kmax = 0, ci_method = "parametric", ...)
+  d <- statistics()[1:3]
+  # A zero count becomes half an event: 0.5 per 1000.
+  given <- run(per(d, "Het error=Poisson rate"))
+  calculated <- run(per(d[1:2], "Het error=Poisson rate"))
+  expect_equal(as.data.frame(given)$observed, c(0.5, 11:17))
+  expect_equal(apc(given)$estimate, apc(calculated)$estimate)
+  direct <- joinpoint(cbind(x = 2001:2008, d), x, count = Count,
+                      population = Population, rate_per = 1000, kmax = 0,
+                      type = "crude_rate", variance = "poisson",
+                      ci_method = "parametric")
+  expect_equal(apc(given)$estimate, apc(direct)$estimate)
+  # The unit also holds for a likelihood fit to the counts and for the exact
+  # limits of the observed values.
+  d$Count[1L] <- d[1L, 3L] <- 10
+  x <- per(d)
+  expect_equal(run(x, family = "poisson")$settings$rate_per, 1000)
+  expect_equal(run(x, rate_per = 10)$settings$rate_per, 10)
+  expect_warning(x <- read_seerstat(write_statistics(d, "Rates per N=0")),
+                 "must be positive")
+  expect_equal(jp_settings(x)$arguments$rate_per, NULL)
+})
+
+test_that("a rate gets its own standard error or none", {
+  d <- statistics()
+  type <- function(v) paste0("Dependent variable type=", v)
+  expect_equal(args_of(d)[c("y", "se")],
+               list(y = "Age-Adjusted Rate",
+                    se = "Age-Adjusted Rate Standard Error"))
+  expect_equal(args_of(d, type("crude rate"))[c("y", "type", "se")],
+               list(y = "Crude Rate", type = "crude_rate",
+                    se = "Crude Rate Standard Error"))
+  expect_equal(args_of(d, type("percent"))[c("y", "type", "se")],
+               list(y = "Percent", type = "percent",
+                    se = "Percent Standard Error"))
+  a <- args_of(d, type("count"))
+  expect_equal(a[c("y", "type")], list(y = "Count", type = "count"))
+  expect_null(a$se)
+  # Constant and Poisson variance use no standard errors.
+  expect_null(args_of(d, "Het error=constant variance")$se)
+  a <- args_of(d, type("crude rate"), "Het error=Poisson rate")
+  expect_equal(a[c("variance", "count")],
+               list(variance = "poisson", count = "Count"))
+  expect_null(a$se)
+  # Rates calculated from the counts have calculated standard errors.
+  a <- args_of(d, type("crude rate"), "Run type=calculated")
+  expect_null(a$y)
+  expect_null(a$se)
+
+  # The order of the columns and the words of their names do not matter.
+  e <- d[c(6, 5, 3, 4)]
+  names(e)[1] <- "Standard Error of Age-Adjusted Rate"
+  expect_equal(args_of(e)$se, "Standard Error of Age-Adjusted Rate")
+
+  # Only the standard error of another statistic: none, with a message.
+  e <- d[c("Crude Rate", "Crude Rate Standard Error", "Age-Adjusted Rate")]
+  expect_message(x <- read_seerstat(write_statistics(e)),
+                 "No standard error is used.*Crude Rate Standard Error")
+  expect_null(jp_settings(x)$arguments$se)
+  expect_warning(x <- read_seerstat(write_statistics(
+    e, "Het error=standard error")), "no column holds the standard errors")
+  expect_null(jp_settings(x)$arguments$se)
+  # A column named by its position is used as given.
+  a <- args_of(e, "Het error=standard error", "Het error variable location=3")
+  expect_equal(a$se, "Crude Rate Standard Error")
+})
+
+test_that("a plain standard error belongs to the only rate it can mean", {
+  d <- statistics()
+  plain <- function(keep) {
+    e <- d[keep]
+    e[["Standard Error"]] <- 2
+    e
+  }
+  for (y in c("Crude Rate", "Age-Adjusted Rate", "Percent")) {
+    expect_equal(args_of(plain(c("Count", y)))$se, "Standard Error")
+  }
+  # The crude rate has its own, so the other column is that of the rest.
+  e <- plain(c("Crude Rate", "Crude Rate Standard Error", "Age-Adjusted Rate"))
+  expect_equal(args_of(e)$se, "Standard Error")
+  expect_equal(args_of(e, "Dependent variable type=crude rate")$se,
+               "Crude Rate Standard Error")
+  e <- plain(c("Crude Rate", "Age-Adjusted Rate"))
+  expect_message(x <- read_seerstat(write_statistics(e)), "No standard error")
+  expect_null(jp_settings(x)$arguments$se)
+})
+
+test_that("delay adjusted rates have standard errors of their own", {
+  d <- data.frame(`Age-Adjusted Rate` = 21:28, `Standard Error` = 1:8,
+                  `Delay-Adjusted Rate` = 31:38,
+                  `Delay-Adjusted Rate Standard Error` = 8:1,
+                  check.names = FALSE)
+  se <- function(d, ...) args_of(d, ...)[c("y", "se")]
+  expect_equal(se(d), list(y = "Age-Adjusted Rate", se = "Standard Error"))
+  expect_equal(se(d, "Delay type=delay"),
+               list(y = "Delay-Adjusted Rate",
+                    se = "Delay-Adjusted Rate Standard Error"))
+  names(d)[4] <- "Standard Error (Delay)"
+  expect_equal(se(d)$se, "Standard Error")
+  expect_equal(se(d, "Delay type=delay")$se, "Standard Error (Delay)")
+  # The delay adjusted rate comes first and has the type asked for.
+  expect_equal(se(d[c(3, 4, 1, 2)], "Dependent variable type=ageadjustedrate"),
+               list(y = "Age-Adjusted Rate", se = "Standard Error"))
+  expect_equal(se(d[3:4])$se, "Standard Error (Delay)")
+  expect_null(args_of(d[1:3])$se)
+})
+
+test_that("a requested type that the file does not have is reported", {
+  d <- statistics()["Percent"]
+  expect_warning(x <- read_seerstat(write_statistics(
+    d, "Dependent variable type=proportion")), "no such column")
+  expect_equal(jp_settings(x)$arguments$type, "percent")
+  names(d) <- "Rate"
+  expect_equal(args_of(d, "Dependent variable type=crude rate")$type,
+               "crude_rate")
+})
+
+test_that("a new response has its own type and no variance of the old one", {
+  x <- suppressMessages(read_seerstat(write_statistics(
+    statistics(), "Dependent variable type=crude rate",
+    "Het error=Poisson rate")))
+  expect_message(f <- jp_run(x, y = "Age-Adjusted Rate", kmax = 0,
+                             ci_method = "parametric"), "Poisson variance")
+  expect_equal(f$settings$type, "rate")
+  expect_equal(f$settings$variance, "constant")
+})
+
+test_that("UTF-16 can be named as the encoding", {
+  dic <- write_export(temp_dir(), as_rows(swap(rate_table())))
+  plain <- read_seerstat(dic)
+  files <- c(dic, file.path(dirname(dic), "rates.txt"))
+  text <- lapply(files, function(p) rawToChar(readBin(p, "raw", file.size(p))))
+  for (enc in c("UTF-16LE", "UTF-16BE")) {
+    mark <- as.raw(if (enc == "UTF-16LE") c(0xff, 0xfe) else c(0xfe, 0xff))
+    for (bom in list(mark, raw(0))) {
+      for (i in 1:2) {
+        writeBin(c(bom, iconv(text[[i]], "UTF-8", enc, toRaw = TRUE)[[1L]]),
+                 files[i])
+      }
+      expect_equal(read_seerstat(dic, encoding = enc), plain)
+      if (length(bom)) expect_equal(read_seerstat(dic), plain)
+    }
+  }
 })

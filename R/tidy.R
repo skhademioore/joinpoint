@@ -25,7 +25,8 @@
 #' of the slope `b`, while the test statistic and the limits come from the
 #' log scale, so `estimate / std.error` is close to `statistic` but not
 #' equal to it. For fits with empirical quantile intervals it is the standard
-#' deviation of the resampled estimates and `statistic` is missing. Joinpoint
+#' deviation of the resampled estimates (percent changes for a log-linear
+#' model) and `statistic` is missing. Joinpoint
 #' locations have no test, and no standard error with parametric intervals.
 #'
 #' `glance()` gives one row per series: the number of joinpoints, `r.squared`,
@@ -54,8 +55,9 @@
 #'   with the columns `model` (number of joinpoints) and `final` in
 #'   `tidy()` and `final` in `glance()`.
 #' @param conf.int Include the confidence limits `conf.low` and `conf.high`?
-#' @param conf.level Not needed: the limits have the level of the fit, and
-#'   any other level is an error.
+#' @param conf.level Confidence level of the limits of coefficients, a number
+#'   between 0 and 1; the default is that of the segment trends. All other
+#'   limits have the level of the fit, and any other level is an error.
 #' @param data The data of the fit.
 #' @param newdata A data frame as for [predict.joinpoint()].
 #' @param ... Not used; for a `jp_cluster` object, passed to the method for
@@ -88,6 +90,11 @@ tidy.joinpoint <- function(x, what = c("apc", "aapc", "joinpoints",
                   joinpoints = ctrl$alpha_joinpoint)
   # The coefficients have no stored limits: any level can be computed.
   if (what == "coefficients") {
+    if (!is.null(conf.level) &&
+        !(is.numeric(conf.level) && length(conf.level) == 1L &&
+          isTRUE(conf.level > 0 && conf.level < 1))) {
+      stop("`conf.level` must be a number between 0 and 1.", call. = FALSE)
+    }
     alpha <- if (is.null(conf.level)) ctrl$alpha_apc else 1 - conf.level
   } else {
     jp_check_level(conf.level, alpha)
@@ -165,14 +172,16 @@ jp_tidy_cols <- function(tab, se) {
 
 jp_tidy_apc <- function(m) {
   a <- m$apc
+  # Resampled estimates are transformed before their standard deviation is
+  # taken: far from zero the delta method does not give it.
   se <- if (m$ci_method == "empirical" && !is.null(m$eq)) {
-    apply(m$eq$slopes, 2L, stats::sd, na.rm = TRUE)
+    apply(jp_pct(m$eq$slopes, m$log), 2L, stats::sd, na.rm = TRUE)
   } else {
-    m$se_slopes
+    jp_se_scale(m$slopes, m$se_slopes, m$log)
   }
   cbind(data.frame(term = paste("Segment", a$segment), segment = a$segment,
                    start = a$start, end = a$end),
-        jp_tidy_cols(a, jp_se_scale(m$slopes, unname(se), m$log)))
+        jp_tidy_cols(a, unname(se)))
 }
 
 jp_tidy_aapc <- function(m) {
@@ -180,8 +189,16 @@ jp_tidy_aapc <- function(m) {
   if (is.null(a)) {
     return(NULL)
   }
+  se <- if (m$ci_method == "empirical" && !is.null(m$eq)) {
+    vapply(seq_len(nrow(a)), function(i) {
+      th <- jp_eq_average(m, m$eq, a$start[i], a$end[i])
+      stats::sd(jp_pct(th, m$log), na.rm = TRUE)
+    }, numeric(1))
+  } else {
+    jp_se_scale(a$log_estimate, a$se_log, m$log)
+  }
   cbind(data.frame(term = a$range, start = a$start, end = a$end),
-        jp_tidy_cols(a, jp_se_scale(a$log_estimate, a$se_log, m$log)))
+        jp_tidy_cols(a, se))
 }
 
 jp_tidy_tau <- function(m) {

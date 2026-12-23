@@ -10,6 +10,21 @@ jp_range_weights <- function(bounds, a, b) {
   len / (b - a)
 }
 
+# Average slope over [a, e] in every resample of the empirical method.
+jp_eq_average <- function(model, eq, a, e) {
+  vapply(seq_len(nrow(eq$slopes)), function(r) {
+    bd <- c(model$bounds[1L], eq$tau[r, ], utils::tail(model$bounds, 1L))
+    sum(jp_range_weights(bd, a, e) * eq$slopes[r, ])
+  }, numeric(1))
+}
+
+# An estimable trend that is zero with a standard error of zero, both up to
+# rounding error (a constant series). Its statistic, zero divided by zero, is
+# taken as 0 and its p value as 1.
+jp_exact_zero <- function(b, se, tol) {
+  !is.na(se) & abs(b) <= tol & se <= tol
+}
+
 # APC (log models) or slope (linear models) table for one model.
 jp_apc_table <- function(model, alpha, ci_method, eq = NULL) {
   k <- model$k
@@ -46,13 +61,16 @@ jp_apc_table <- function(model, alpha, ci_method, eq = NULL) {
     # A slope within the rounding error of its own data (a constant series,
     # for example) is an exact zero: its estimate and standard error are
     # rounding error, which carries no evidence of a trend.
-    zero <- abs(b) <= jp_slope_tol(model, model$x, seq_len(k + 1L))
+    tol <- jp_slope_tol(model, model$x, seq_len(k + 1L))
+    zero <- abs(b) <= tol
     if (any(zero)) {
       out$estimate[zero] <- 0
       out$lower[zero] <- pmin(out$lower[zero], 0)
       out$upper[zero] <- pmax(out$upper[zero], 0)
-      out$statistic[zero] <- 0
-      out$p_value[zero] <- ifelse(is.na(out$p_value[zero]), NA_real_, 1)
+      # Without a standard error the trend is not estimable and has no test.
+      out$statistic[zero] <- ifelse(is.na(se[zero]), NA_real_, 0)
+      tested <- zero & !is.na(se) & !is.na(df) & df > 0
+      out$p_value[zero] <- ifelse(tested[zero], 1, NA_real_)
     }
   }
   out$significant <- !is.na(out$p_value) & out$p_value < alpha
@@ -108,17 +126,14 @@ jp_aapc_table <- function(model, ranges, alpha, ci_method, eq = NULL,
       estimate = jp_pct(mu, log), within_segment = single
     )
     if (ci_method == "empirical" && !is.null(eq)) {
-      th <- vapply(seq_len(nrow(eq$slopes)), function(r) {
-        bd <- c(model$bounds[1L], eq$tau[r, ], utils::tail(model$bounds, 1L))
-        sum(jp_range_weights(bd, a, e) * eq$slopes[r, ])
-      }, numeric(1))
+      th <- jp_eq_average(model, eq, a, e)
       q <- stats::quantile(th, c(alpha / 2, 1 - alpha / 2), na.rm = TRUE,
                            names = FALSE)
       row$lower <- jp_pct(q[1L], log)
       row$upper <- jp_pct(q[2L], log)
       row$statistic <- NA_real_
-      row$p_value <- jp_eq_pvalue(th, jp_slope_tol(model, model$x))
       row$se_log <- stats::sd(th, na.rm = TRUE)
+      row$p_value <- jp_eq_pvalue(th, jp_slope_tol(model, model$x))
     } else {
       se <- if (nci || is.null(model$vcov_ends)) {
         # Only segments inside the range enter the variance.
@@ -144,8 +159,8 @@ jp_aapc_table <- function(model, ranges, alpha, ci_method, eq = NULL,
         row$estimate <- 0
         row$lower <- min(row$lower, 0)
         row$upper <- max(row$upper, 0)
-        row$statistic <- 0
-        if (!is.na(p)) row$p_value <- 1
+        row$statistic <- if (is.na(se)) NA_real_ else 0
+        row$p_value <- if (is.na(se) || is.na(crit)) NA_real_ else 1
       }
     }
     row$log_estimate <- mu
