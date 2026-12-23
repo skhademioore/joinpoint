@@ -40,11 +40,40 @@
 #' share of the standard population. The covariance follows from that of all
 #' age groups and years. Every age group needs records in every year and series.
 #'
+#' **Adjustment for covariates.** With `adjust` the yearly values come from a
+#' weighted regression of the records of each series, with a separate effect
+#' for every year and the covariates: on the log scale with the variance
+#' proportional to the mean (`quasipoisson()`), so that proportions keep a
+#' log link, or with `scale = "logit"` a logistic regression. The values are
+#' the predictions of every year at one `reference`, and their covariance is
+#' the design-based one of the regression, as from `survey::svyglm()`. They
+#' show how the outcome changes among people with equal covariates. If the
+#' trend of the population as a whole is of interest, changes in its
+#' composition are part of it: then do not adjust.
+#'
+#' The effects of the covariates are taken as the same in every year. The
+#' reference therefore moves the level of the series and not its percent
+#' changes (with `scale = "logit"`, those of the odds); with `smooth = TRUE`
+#' this holds only approximately. The assumption is tested against effects
+#' that change steadily over the years (Wald test with the degrees of freedom
+#' of the design), with a warning when it is rejected at 5%. Separate series
+#' for the levels of the covariate (`by`) are then better. A year without any
+#' event has no logarithm and is an error here.
+#'
 #' The degrees of freedom are the clusters less the strata. When a series is
 #' present in only some of the clusters they are counted in those, and the
 #' smallest number of all series is used. As in [jp_survey()], a warning is
-#' given when they are too few for the covariance; `smooth = TRUE` stabilizes
-#' it.
+#' given when they are too few for the covariance.
+#'
+#' Few clusters make the variance of every year uncertain too, and years with
+#' a variance that is too small by chance get too much weight, which produces
+#' false joinpoints. `smooth = TRUE` therefore draws the correlations towards
+#' their average, as in [jp_survey()], and also the variances towards those of
+#' independent records times one design effect for the whole series. The
+#' weight is estimated: it is 1 when the design effects of the years differ no
+#' more than expected from their degrees of freedom. In simulations with 12 to
+#' 40 clusters this brought the number of joinpoints and the APC intervals
+#' closer to their nominal values, but not fully.
 #'
 #' @param data A data frame with one row per person (or other unit), or a
 #'   design made with `svydesign()` or `svrepdesign()` of the survey package.
@@ -64,9 +93,16 @@
 #' @param age Optional column of age groups.
 #' @param standard With `age`: the name of one of the [std_populations] or a
 #'   vector named by age group, as in [age_adjust()].
+#' @param adjust Optional one sided formula of covariates of the records, for
+#'   example `~ sex + age_group`; see Details. Means and proportions only.
+#' @param reference With `adjust`: a data frame of one row with the covariate
+#'   values of the reference. By default the weighted means of the covariate
+#'   columns (for a factor the shares of its levels) over all records used.
 #' @param lonely_psu What to do with strata that have one cluster; see
 #'   Details.
-#' @param scale,smooth See [jp_survey()].
+#' @param scale See [jp_survey()].
+#' @param smooth Stabilize a covariance estimated from few clusters; see
+#'   Details.
 #' @return A data frame of class `jp_estimates`, as from [jp_survey()].
 #' @seealso [jp_survey()] for tables made with `svyby()`, [joinpoint()]
 #' @export
@@ -84,12 +120,20 @@
 #'                              repeated = TRUE)
 #' fit <- joinpoint(smoking, kmax = 1, ci_method = "parametric")
 #' apc(fit)
+#'
+#' # Adjusted for sex
+#' d$sex <- rep(c("F", "M"), length.out = nrow(d))
+#' adjusted <- jp_survey_records(d, year, smoker, weights = ~weight,
+#'                               cluster = ~area, strata = ~stratum,
+#'                               repeated = TRUE, adjust = ~sex)
+#' head(adjusted, 3)
 jp_survey_records <- function(data, x, y, by = NULL, denominator = NULL,
                               statistic = c("mean", "total"), weights = NULL,
                               cluster = NULL, strata = NULL, fpc = NULL,
                               repeated = NULL, age = NULL, standard = NULL,
                               scale = c("response", "logit"), smooth = FALSE,
-                              lonely_psu = NULL) {
+                              lonely_psu = NULL, adjust = NULL,
+                              reference = NULL) {
   statistic <- match.arg(statistic)
   scale <- match.arg(scale)
   if (!requireNamespace("survey", quietly = TRUE)) {
@@ -113,6 +157,19 @@ jp_survey_records <- function(data, x, y, by = NULL, denominator = NULL,
   if (statistic == "total" && (!is.null(an) || !is.null(dn))) {
     stop("Totals cannot be age standardized and have no `denominator`.",
          call. = FALSE)
+  }
+  if (!is.null(adjust)) {
+    jp_check_formula(adjust, "adjust", vars)
+    if (statistic == "total" || !is.null(an) || !is.null(dn)) {
+      stop("`adjust` is for means and proportions, without `denominator` ",
+           "and age standardization.", call. = FALSE)
+    }
+    if (any(all.vars(adjust) %in% c(xn, by))) {
+      stop("`adjust` must not contain the time or a by-variable.",
+           call. = FALSE)
+    }
+  } else if (!is.null(reference)) {
+    stop("`reference` needs `adjust`.", call. = FALSE)
   }
   for (v in c(yn, dn)) {
     if (!is.numeric(vars[[v]]) && !is.logical(vars[[v]])) {
@@ -141,7 +198,7 @@ jp_survey_records <- function(data, x, y, by = NULL, denominator = NULL,
   jp_check_lonely(des)
 
   # Domain of the usable records; the design keeps all its clusters.
-  need <- vars[c(xn, yn, dn, by, an)]
+  need <- vars[unique(c(xn, yn, dn, by, an, all.vars(adjust)))]
   ok <- stats::complete.cases(need)
   if (!any(ok)) {
     stop("No record has all of ", toString(names(need)), ".", call. = FALSE)
@@ -156,8 +213,19 @@ jp_survey_records <- function(data, x, y, by = NULL, denominator = NULL,
   cell[!ok] <- NA
   cell <- droplevels(cell)
   first <- match(levels(cell), cell)
-  est <- jp_domain_estimates(des, cell, vars[[yn]],
-                             if (!is.null(dn)) vars[[dn]], statistic)
+  series <- if (length(by)) jp_key_factor(need[by]) else factor(ok)
+  series[!ok] <- NA
+  series <- droplevels(series)
+  dfs <- vapply(levels(series), function(g) {
+    survey::degf(des[which(series == g), ])
+  }, numeric(1))
+  est <- if (is.null(adjust)) {
+    jp_domain_estimates(des, cell, vars[[yn]],
+                        if (!is.null(dn)) vars[[dn]], statistic)
+  } else {
+    jp_adjusted_estimates(des, cell, series, time, as.numeric(vars[[yn]]),
+                          need, adjust, reference, scale, dfs)
+  }
   tab <- need[first, keys, drop = FALSE]
   tab[[xn]] <- time[first]
   if (!is.null(an)) {
@@ -165,19 +233,31 @@ jp_survey_records <- function(data, x, y, by = NULL, denominator = NULL,
     st <- jp_standard_matrix(tab, by, xn, an,
                              jp_std_rows(NULL, std, tab, an))
     est <- list(estimate = drop(st$L %*% est$estimate),
-                V = st$L %*% est$V %*% t(st$L))
+                V = st$L %*% est$V %*% t(st$L),
+                v0 = drop(st$L^2 %*% est$v0))
     tab <- tab[st$first, , drop = FALSE]
+    first <- first[st$first]
   }
   o <- do.call(order, unname(tab[c(by, xn)]))
   tab <- tab[o, , drop = FALSE]
   V <- unname(est$V[o, o, drop = FALSE])
-  series <- if (length(by)) jp_key_factor(need[by]) else factor(ok)
-  series[!ok] <- NA
-  df <- min(vapply(levels(droplevels(series)), function(g) {
-    survey::degf(des[which(series == g), ])
-  }, numeric(1)))
+  df <- min(dfs)
+  if (isTRUE(smooth)) {
+    g <- if (length(by)) jp_key_factor(tab[by]) else factor(rep(1, nrow(tab)))
+    row <- jp_key_factor(need[c(by, xn)])
+    row[!ok] <- NA
+    row <- droplevels(row)
+    dfr <- jp_cell_df(des, row, rep(df, nlevels(row)))
+    V <- jp_smooth_variances(V, est$v0[o], g, dfr[row[first[o]]])
+  }
   out <- jp_estimates(tab[by], xn, tab[[xn]], unname(est$estimate[o]),
                       sqrt(diag(V)), V, df)
+  years <- max(table(jp_series(out)))
+  if (!isTRUE(smooth) && is.null(attr(out, "vcov")) && df < 3 * years) {
+    warning("The variances of ", years, " years rest on ", df, " degrees of ",
+            "freedom (sampling units less strata), too few for reliable ",
+            "estimates; use smooth = TRUE.", call. = FALSE)
+  }
   jp_finish_estimates(out, df, smooth, scale)
 }
 
@@ -194,15 +274,7 @@ jp_records_design <- function(data, xn, weights, cluster, strata, fpc,
   for (p in names(parts)) {
     f <- parts[[p]]
     if (is.null(f)) next
-    if (!inherits(f, "formula") || length(f) != 2L) {
-      stop("`", p, "` must be a one sided formula such as ~", p, ".",
-           call. = FALSE)
-    }
-    miss <- setdiff(all.vars(f), names(data))
-    if (length(miss)) {
-      stop("Column `", miss[1L], "` of `", p, "` not found in `data`.",
-           call. = FALSE)
-    }
+    jp_check_formula(f, p, data)
     if (anyNA(data[all.vars(f)])) {
       stop("Missing values in `", p, "`: every record of the design needs ",
            "them.", call. = FALSE)
@@ -244,6 +316,18 @@ jp_records_design <- function(data, xn, weights, cluster, strata, fpc,
                     fpc = fpc, data = data, nest = TRUE)
 }
 
+jp_check_formula <- function(f, arg, data) {
+  if (!inherits(f, "formula") || length(f) != 2L) {
+    stop("`", arg, "` must be a one sided formula such as ~", arg, ".",
+         call. = FALSE)
+  }
+  miss <- setdiff(all.vars(f), names(data))
+  if (length(miss)) {
+    stop("Column `", miss[1L], "` of `", arg, "` not found in `data`.",
+         call. = FALSE)
+  }
+}
+
 # Stops with the names of the strata that have one sampled cluster, unless
 # the cluster is the whole stratum or the user has said what to do.
 jp_check_lonely <- function(des) {
@@ -278,6 +362,10 @@ jp_domain_estimates <- function(des, cell, y, z, statistic) {
   }
   w <- stats::weights(des, "sampling")
   est <- one(w[use])
+  u <- w[use] * if (statistic == "total") y else {
+    (y - est[k] * z) / sums(w[use] * z)[k]
+  }
+  v0 <- sums(u^2)
   if (inherits(des, "svyrep.design")) {
     reps <- apply(stats::weights(des, "analysis")[use, , drop = FALSE], 2L,
                   one)
@@ -288,32 +376,212 @@ jp_domain_estimates <- function(des, cell, y, z, statistic) {
     }
     V <- survey::svrVar(reps, des$scale, des$rscales, mse = des$mse,
                         coef = est)
-    return(list(estimate = est, V = matrix(V, nc)))
+    return(list(estimate = est, V = matrix(V, nc), v0 = v0))
   }
-  u <- w[use] * if (statistic == "total") y else {
-    (y - est[k] * z) / sums(w[use] * z)[k]
+  un <- jp_design_units(des)
+  U <- matrix(0, un$n, nc)
+  s <- rowsum(u, (k - 1) * un$n + un$id[use])
+  U[as.numeric(rownames(s))] <- s
+  list(estimate = est, V = un$variance(U), v0 = v0)
+}
+
+# Variances drawn towards those of independent records (`v0`) times one design
+# effect for the series, on the log scale. The weight is the share of the
+# spread of the log design effects that is expected from their estimation:
+# the log of a variance with `df` degrees of freedom has the variance
+# trigamma(df / 2). The correlations do not change.
+jp_smooth_variances <- function(V, v0, series, df) {
+  v <- diag(V)
+  f <- rep(1, length(v))
+  for (i in split(seq_along(v), series, drop = TRUE)) {
+    i <- i[v[i] > 0 & v0[i] > 0]
+    if (length(i) < 2L) next
+    r <- log(v[i] / v0[i])
+    w <- min(1, mean(trigamma(pmax(df[i], 1) / 2)) / stats::var(r))
+    f[i] <- exp(w * (mean(r) - r) / 2)
   }
-  # The variance needs only the sums of the last stage units. Calibrated
-  # weights are adjusted record by record.
+  V * outer(f, f)
+}
+
+# Clusters less strata among the records of each level of `cell`; for
+# replicate weights the degrees of freedom of the whole series.
+jp_cell_df <- function(des, cell, all) {
+  if (inherits(des, "svyrep.design")) {
+    return(all)
+  }
+  use <- which(!is.na(cell) & stats::weights(des, "sampling") != 0)
+  n <- function(m) {
+    id <- unique(data.frame(cell = cell, unit = m[, 1L])[use, ])
+    as.vector(table(id$cell))
+  }
+  n(des$cluster) - n(des$strata)
+}
+
+# The variance needs only the sums of the linearized values in the last stage
+# units: `id` is the unit of each record, and `variance()` takes the matrix
+# of sums. Calibrated weights are adjusted record by record.
+jp_design_units <- function(des) {
   id <- if (is.null(des$postStrata)) {
     as.integer(jp_key_factor(data.frame(des$strata, des$cluster)))
   } else {
-    seq_along(w)
+    seq_len(nrow(des$cluster))
   }
   first <- which(!duplicated(id))
   first <- first[order(id[first])]
-  U <- matrix(0, length(first), nc)
-  s <- rowsum(u, (k - 1) * length(first) + id[use])
-  U[as.numeric(rownames(s))] <- s
   row <- function(m) if (is.null(m)) NULL else m[first, , drop = FALSE]
-  V <- survey::svyrecvar(
-    U, row(des$cluster), row(des$strata),
-    structure(list(popsize = row(des$fpc$popsize),
-                   sampsize = row(des$fpc$sampsize)),
-              class = class(des$fpc)),
-    postStrata = des$postStrata
-  )
-  list(estimate = est, V = matrix(V, nc))
+  fpc <- structure(list(popsize = row(des$fpc$popsize),
+                        sampsize = row(des$fpc$sampsize)),
+                   class = class(des$fpc))
+  list(id = id, n = length(first), variance = function(U) {
+    V <- survey::svyrecvar(U, row(des$cluster), row(des$strata), fpc,
+                           postStrata = des$postStrata)
+    matrix(V, ncol(U))
+  })
+}
+
+# Yearly values of every series given the covariates: predictions at the
+# reference from a weighted regression with one effect for every year.
+jp_adjusted_estimates <- function(des, cell, series, time, y, data, adjust,
+                                  reference, scale, dfs) {
+  use <- which(!is.na(cell))
+  logit <- scale == "logit"
+  if (any(y[use] < 0) || (logit && any(y[use] > 1))) {
+    stop("`adjust` needs outcomes ", if (logit) "between 0 and 1" else
+      "that are not negative", ".", call. = FALSE)
+  }
+  w <- stats::weights(des, "sampling")
+  Z <- jp_reference_design(adjust, data[use, , drop = FALSE], w[use],
+                           reference)
+  rep <- inherits(des, "svyrep.design")
+  un <- if (rep) {
+    list(w = stats::weights(des, "analysis"), variance = function(B, b) {
+      V <- survey::svrVar(B, des$scale, des$rscales, mse = des$mse, coef = b)
+      matrix(V, length(b))
+    })
+  } else {
+    jp_design_units(des)
+  }
+  nc <- nlevels(cell)
+  eta <- v0 <- numeric(nc)
+  U <- matrix(0, if (rep) ncol(un$w) else un$n, nc)
+  drift <- numeric(0)
+  for (g in levels(series)) {
+    j <- which(series[use] == g)
+    i <- use[j]
+    k <- droplevels(cell[i])
+    at <- match(levels(k), levels(cell))
+    X <- matrix(0, length(i), nlevels(k))
+    X[cbind(seq_along(i), as.integer(k))] <- 1
+    m <- as.vector(rowsum(w[i] * y[i], as.integer(k)))
+    none <- m <= 0 | (logit & m >= as.vector(rowsum(w[i], as.integer(k))))
+    if (any(none)) {
+      stop("No events", if (logit) ", or only events,", " in ",
+           toString(time[i][match(levels(k)[none], k)]), ": such a year has ",
+           "no value on the ", if (logit) "logit" else "log",
+           " scale. Join it with a neighboring year or leave out `adjust`.",
+           call. = FALSE)
+    }
+    ft <- jp_design_glm(cbind(X, Z[j, , drop = FALSE]), y[i], w[i], logit,
+                        un, i)
+    yr <- seq_along(at)
+    eta[at] <- ft$coef[yr]
+    v0[at] <- ft$v0[yr]
+    U[ft$rows, at] <- ft$U[, yr]
+    # Covariate effects that change steadily over time.
+    q <- ncol(Z)
+    t <- time[i] - mean(range(time[i]))
+    big <- if (dfs[[g]] > q && length(at) > 2L) {
+      tryCatch(jp_design_glm(cbind(X, Z[j, , drop = FALSE],
+                                   Z[j, , drop = FALSE] * t),
+                             y[i], w[i], logit, un, i),
+               error = function(e) NULL)
+    }
+    drift[g] <- if (is.null(big)) NA else {
+      d <- length(at) + q + seq_len(q)
+      B <- matrix(0, nrow(U), q)
+      B[big$rows, ] <- big$U[, d]
+      b <- big$coef[d]
+      V <- if (rep) un$variance(B, b) else un$variance(B)
+      f <- tryCatch(sum(b * solve(V, b)) / q, error = function(e) NA)
+      df <- dfs[[g]] - q + 1
+      stats::pf(f * df / dfs[[g]], q, df, lower.tail = FALSE)
+    }
+  }
+  bad <- which(drift < 0.05)
+  if (length(bad)) {
+    warning("The effects of the covariates change over the years",
+            if (length(drift) > 1L) {
+              paste(" in", length(bad), "of", length(drift), "series")
+            },
+            " (smallest p = ", signif(min(drift[bad]), 2), "): the adjusted ",
+            "trend then depends on the covariates. Consider a by-variable.",
+            call. = FALSE)
+  }
+  V <- if (rep) un$variance(U, eta) else un$variance(U)
+  p <- if (logit) stats::plogis(eta) else exp(eta)
+  g <- if (logit) p * (1 - p) else p
+  list(estimate = p, V = V * outer(g, g), v0 = v0 * g^2)
+}
+
+# Covariate columns less their values at the reference.
+jp_reference_design <- function(adjust, data, w, reference) {
+  mf <- stats::model.frame(adjust, data)
+  tt <- stats::terms(mf)
+  Z <- stats::model.matrix(tt, mf)
+  one <- colnames(Z) == "(Intercept)"
+  at <- if (is.null(reference)) {
+    colSums(w * Z) / sum(w)
+  } else {
+    if (!is.data.frame(reference) || nrow(reference) != 1L ||
+        !all(all.vars(adjust) %in% names(reference))) {
+      stop("`reference` must be a data frame of one row with ",
+           toString(all.vars(adjust)), ".", call. = FALSE)
+    }
+    r <- stats::model.frame(tt, reference,
+                            xlev = stats::.getXlevels(tt, mf))
+    drop(stats::model.matrix(tt, r, contrasts.arg = attr(Z, "contrasts")))
+  }
+  if (all(one)) stop("`adjust` has no covariates.", call. = FALSE)
+  sweep(Z, 2L, at)[, !one, drop = FALSE]
+}
+
+# Weighted regression with the values that give the covariance of the
+# coefficients: the sums of the linearized values by unit (`rows`), or the
+# coefficients of every replicate.
+jp_design_glm <- function(X, y, w, logit, un, i) {
+  fam <- if (logit) stats::quasibinomial() else stats::quasipoisson()
+  w0 <- mean(w)
+  fit <- function(w, ...) {
+    suppressWarnings(stats::glm.fit(X, y, weights = w, family = fam, ...))
+  }
+  ft <- fit(w / w0)
+  if (ft$rank < ncol(X)) {
+    stop("The covariates in `adjust` are linearly dependent on each other or ",
+         "on the years.", call. = FALSE)
+  }
+  b <- ft$coefficients
+  gd <- list(y = y, w = w / w0, off = numeric(length(y)))
+  if (!ft$converged || jp_glm_diverges(X, gd, fam, b)) {
+    stop("The regression for `adjust` has no finite estimates (a level of a ",
+         "covariate without events?). Join small levels.", call. = FALSE)
+  }
+  mu <- ft$fitted.values
+  A <- solve(crossprod(X, X * (w * fam$variance(mu))))
+  E <- (X * (w * (y - mu))) %*% A
+  v0 <- colSums(E^2)
+  if (!is.null(un$w)) {
+    B <- vapply(seq_len(ncol(un$w)), function(r) {
+      v <- un$w[i, r]
+      fit(v / mean(v), start = b)$coefficients
+    }, b)
+    if (anyNA(B)) {
+      stop("Some replicates have no records for a year or group.",
+           call. = FALSE)
+    }
+    return(list(coef = b, U = t(B), rows = seq_len(ncol(un$w)), v0 = v0))
+  }
+  s <- rowsum(E, un$id[i])
+  list(coef = b, U = s, rows = as.integer(rownames(s)), v0 = v0)
 }
 
 # Weights that turn the cells of year, series and age group into age

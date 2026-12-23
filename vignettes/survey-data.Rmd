@@ -89,14 +89,48 @@ direct <- jp_survey_records(d, year, unemployed, weights = ~weight,
                             cluster = ~area, strata = ~stratum,
                             repeated = TRUE, smooth = TRUE)
 all.equal(direct$estimate, rates$estimate)
-all.equal(attr(direct, "vcov"), attr(rates, "vcov"))
 ```
+
+The estimates are the same. With `smooth = TRUE` the records allow one more
+step: the variances are drawn towards those of independent records times one
+design effect, because few areas make the variance of every single year
+uncertain as well.
 
 It also takes a design object, with replicate weights if the survey has
 them, and gives ratios, totals and age standardized values (`age` and
 `standard`). Subgroups belong in `by`. Do not remove records first:
 the variance needs to know about all areas of the design, also those without
 a member of the subgroup.
+
+### Adjusted for characteristics of the people
+
+The population changes over the years. If we ask how unemployment changed
+among people of the same sex, `adjust` gives yearly values from a
+weighted regression with an effect for every year and the covariates:
+
+```{r}
+d$sex <- rbinom(nrow(d), 1, 0.4 + 0.02 * (d$year - 2010))
+adjusted <- jp_survey_records(d, year, unemployed, weights = ~weight,
+                              cluster = ~area, strata = ~stratum,
+                              repeated = TRUE, smooth = TRUE, adjust = ~sex)
+joinpoint(adjusted, ci_method = "parametric")
+```
+
+The values are predictions at one reference, by default the average of the
+covariates over all years. The reference changes the level and not the
+percent changes, provided that the effects of the covariates are the same in
+every year. A warning is given when they change steadily.
+
+Adjust only when the question asks for it. If more people of a high risk group
+is part of what happened, the unadjusted trend shows it and the adjusted one
+removes it.
+
+Surveys with few areas need care here as well. In simulated surveys with 12
+or 20 areas visited in each of 12 years, the covariance as estimated could
+not be used at all. With `smooth = TRUE` the 95% intervals of the APC from
+the model with the right number of joinpoints contained the truth in 85 to
+92% of the samples, and when there was no joinpoint, one was found in about
+20%.
 
 ## Are the years correlated?
 

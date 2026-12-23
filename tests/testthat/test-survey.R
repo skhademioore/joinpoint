@@ -51,6 +51,7 @@ test_that("the covariance of survey estimates follows the years and series", {
   ref <- fit1(plain, year, p, se = s, vcov = V[i, i])
   expect_equal(apc(ref)$estimate,
                subset(apc(fit), sex == "M")$estimate)
+  expect_equal(e[TRUE, ], e)
   men <- subset(e, sex == "M")
   men <- men[order(men$wave), ]
   expect_equal(attr(men, "vcov"), V[i, i], ignore_attr = TRUE)

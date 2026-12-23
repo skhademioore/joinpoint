@@ -104,7 +104,9 @@
   totals from the records of a survey (weights, strata, clusters of several
   stages, finite population corrections, or a design object of the survey
   package, also with replicate weights), with their covariance between years
-  and optional age standardization, as data for `joinpoint()`.
+  and optional age standardization, as data for `joinpoint()`. `adjust`
+  gives yearly values adjusted for covariates of the records, from a weighted
+  regression with a separate effect for every year.
 * `joinpoint(known_variance = TRUE)` takes the standard errors or the
   covariance of the estimates as they are, instead of estimating their
   scale from the scatter around the trend, with the degrees of freedom
