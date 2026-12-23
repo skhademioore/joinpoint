@@ -293,6 +293,10 @@
   more than five give a warning. The help page describes when the intervals
   fail. `autoplot()`, `jp_table()`, `jp_save()`, `jp_export()` and
   `jp_interactive()` accept the result.
+* `jp_excluded()` compares the observations left out of a fit with `exclude`
+  with the values expected from the trend of the others: the difference in
+  percent and a prediction interval, and for rates calculated from counts the
+  observed and the expected count.
 
 # joinpoint 0.1.0
 

@@ -56,6 +56,20 @@ justified by external knowledge, as here, not by the size of the residual.
 The same tool handles the drop of cancer diagnoses in 2020, when screening
 was interrupted.
 
+How exceptional was the year? `jp_excluded()` compares it with the value
+expected from the trend of the other years:
+
+```{r}
+jp_excluded(fit_ex)
+```
+
+The interval is a prediction interval: it would contain the rate of a single
+ordinary year. The comparison with the trend is more telling than one with
+the year before, which contains the variation of that year and any change that
+was under way. It is meant for years excluded for a reason known in advance.
+A year excluded because it looks unusual lies outside its interval more often
+than the level suggests.
+
 ## A coding change: the jump model
 
 When the ICD changes, deaths move between categories overnight. The trend
