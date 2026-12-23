@@ -144,6 +144,10 @@
 #'   narrower intervals. The default is `"kim2017"`. See Details.
 #' @param cores Number of processes that fit the series given by `by`
 #'   (default 1). See the section on parallel computing.
+#' @param preset `"nci"` changes the defaults of the other arguments to the
+#'   published conventions of the NCI Joinpoint software; every argument given
+#'   in the call keeps its value. `"none"` (default) uses the defaults shown
+#'   above. See the section on the NCI conventions.
 #' @details
 #' The empirical quantile method draws residuals from the empirical
 #' distribution of the `n` observed ones, interpolated linearly between them
@@ -189,6 +193,50 @@
 #' the fitted curve). With weights or correlated errors the
 #' standardized residuals need not average zero, and without centering the
 #' resampled trends would be shifted.
+#' @section Conventions of the NCI Joinpoint software:
+#' `jp_control(preset = "nci")` sets what the help pages of the software and
+#' the articles they refer to describe. These differ from the defaults of the
+#' package:
+#'
+#' * `aapc_variance = "nci"`: the AAPC interval of Clegg et al. (2009), also
+#'   used by [jp_compare()] ([help
+#'   page](https://surveillance.cancer.gov/help/joinpoint/setting-parameters/method-and-parameters-tab/apc-aapc-tau-confidence-intervals/average-annual-percent-change-aapc)).
+#' * `tau_limits = "nci"`: a joinpoint interval holds the accepted grid points
+#'   ([help
+#'   page](https://surveillance.cancer.gov/help/joinpoint/setting-parameters/method-and-parameters-tab/apc-aapc-tau-confidence-intervals/parametric-confidence-intervals-for-tau)).
+#' * `eq_support = "kim2022"`: the modification of the empirical quantile
+#'   method in Kim et al. (2022) ([help
+#'   page](https://surveillance.cancer.gov/help/joinpoint/setting-parameters/method-and-parameters-tab/apc-aapc-tau-confidence-intervals/empirical-quantile)).
+#' * In [joinpoint()], `cr_covariance = "nci"` when that argument is not given
+#'   ([help
+#'   page](https://surveillance.cancer.gov/help/joinpoint/setting-parameters/advanced-analysis-tools-tab/jump-model-comparability-ratio)).
+#' * In [jp_cluster()], `standardize = "compressed"` when that argument is not
+#'   given ([help
+#'   page](https://surveillance.cancer.gov/help/joinpoint/setting-parameters/advanced-analysis-tools-tab/clustering/multi-group-clustering-steps)).
+#'
+#' The placement rules, significance levels, numbers of permutations and
+#' resamples and the seeds are set to the published values too, which are also
+#' the defaults here. The weighted BIC, empirical quantile intervals and the
+#' recommended `kmax` are the defaults of [joinpoint()] and of the software
+#' since its version 5.0. `print()` shows the settings of the preset and those
+#' changed in the call, and [jp_export()] and [jp_report()] record them.
+#'
+#' The preset does not change what is chosen in the call of [joinpoint()]:
+#' `autocorrelation = "estimate"` is the estimate of this package, and
+#' `"nci"` the one that comes closest to the help of the software.
+#'
+#' The preset follows published conventions only. The results are those of
+#' this package, not of the NCI software, and can still differ: random
+#' numbers and rounding differ, and not every detail of the software is
+#' published. In particular:
+#'
+#' * For parametric joinpoint intervals the preset uses equation 6 of Lerman
+#'   (1980), which the help of the software cites (`tau_interval =
+#'   "lerman"`). The formula printed in that help differs and is available as
+#'   `"literal"`. Joinpoint limits can differ by one observation from those
+#'   of the software.
+#' * `time_budget` can lower a recommended `kmax`, with a message; `Inf`
+#'   prevents it.
 #' @section Parallel computing:
 #' With `cores` above 1, [joinpoint()] fits several series at the same time,
 #' [jp_cluster()] analyzes several cohorts at the same time, and
@@ -242,6 +290,9 @@
 #' @export
 #' @examples
 #' jp_control(n_grid = 1, aapc_last = c(5, 10))
+#' # Published conventions of the NCI Joinpoint software, but 999 permutations
+#' nci <- jp_control(preset = "nci", n_perm = 999)
+#' nci[c("aapc_variance", "tau_limits", "eq_support", "n_perm")]
 #' # Two processes for data with many series
 #' jp_control(cores = 2)$cores
 jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
@@ -262,7 +313,12 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
                        tau_limits = c("between", "nci"),
                        early_stop = c("none", "curtailed", "bvalue"),
                        eq_support = c("kim2017", "kim2022"),
-                       cores = 1) {
+                       cores = 1, preset = c("none", "nci")) {
+  given <- names(match.call())[-1L]
+  preset <- match.arg(preset)
+  for (nm in setdiff(names(jp_presets[[preset]]), given)) {
+    assign(nm, jp_presets[[preset]][[nm]])
+  }
   seed_mode <- match.arg(seed_mode)
   engine <- match.arg(engine)
   early_stop <- match.arg(early_stop)
@@ -315,7 +371,7 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
     "alpha_apc", "alpha_aapc", "alpha_joinpoint", "alpha_jump", "aapc_full",
     "aapc_last", "aapc_ranges", "madwd", "dds_cutoffs", "infeasible",
     "tau_interval", "time_budget", "engine", "aapc_variance",
-    "tau_limits", "early_stop", "eq_support", "cores"
+    "tau_limits", "early_stop", "eq_support", "cores", "preset"
   )], class = "jp_control")
 }
 
@@ -479,7 +535,7 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
 #'   the standard error of each adjusted old coding rate comes from the delta
 #'   method, here with the variance `CR^2 Var(r) + r^2 cr_variance`,
 #'   independently for each observation, and `cr_variance` is not used with
-#'   constant variance.
+#'   constant variance. It is the default with `jp_control(preset = "nci")`.
 #' @param known_variance For estimates whose standard errors (`se`) or
 #'   covariance (`vcov`) contain all of their variation around the trend,
 #'   such as survey estimates: take them as they are (`TRUE`) instead of
@@ -647,6 +703,11 @@ joinpoint <- function(data, x, y = NULL, by = NULL, se = NULL, count = NULL,
   type <- match.arg(type)
   family <- match.arg(family)
   method <- match.arg(method)
+  # A preset of `control` decides only when the argument is not given.
+  if (missing(cr_covariance) && inherits(control, "jp_control") &&
+      jp_is_nci(control)) {
+    cr_covariance <- "nci"
+  }
   cr_covariance <- match.arg(cr_covariance)
   glm <- family != "gaussian"
   ci_method <- match.arg(ci_method %||%

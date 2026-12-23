@@ -118,7 +118,8 @@ jp_parallel_fit <- function(x, DC, D2C, P, cols, method, ctrl, kmin, kmax,
 #'   cluster rates: `"original"` (default) standardizes each cluster with its
 #'   original age groups, their own rates and standard weights, as
 #'   [age_adjust()] does; `"compressed"` uses the compressed age groups, as
-#'   the NCI Joinpoint program does. Compression pools the counts and
+#'   the NCI Joinpoint program does, and is the default with
+#'   `jp_control(preset = "nci")`. Compression pools the counts and
 #'   populations of the merged age groups, so when their population shares
 #'   change over time the compressed rates can show a trend that no original
 #'   age-specific rate has. Compression always serves the choice of the
@@ -189,7 +190,11 @@ jp_cluster <- function(data, x, count, population, age, standard, by = NULL,
   order <- match.arg(order)
   compression <- match.arg(compression)
   method <- match.arg(method)
-  standardize <- match.arg(standardize)
+  standardize <- if (missing(standardize) && jp_is_nci(control)) {
+    "compressed"
+  } else {
+    match.arg(standardize)
+  }
   whole <- function(v, lo, name, null_ok = TRUE) {
     if (is.null(v) && null_ok) return(invisible())
     if (!is.numeric(v) || length(v) != 1L || is.na(v) || v != round(v) ||
@@ -588,6 +593,10 @@ print.jp_cluster <- function(x, ...) {
   }
   cat("\nFinal clusters:\n")
   print(x$clusters, row.names = FALSE)
+  if (jp_is_nci(x$fit$settings$control)) {
+    cat("\nCluster rates standardized with the ", x$settings$standardize,
+        " groups.\n", sep = "")
+  }
   cat("\nJoinpoint fits of the cluster ",
       if (free) "standardized" else "age adjusted", " rates:\n", sep = "")
   print(x$fit)

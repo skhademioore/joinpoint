@@ -112,6 +112,7 @@ jp_report(fit, "report.qmd")               # Quarto report (also .Rmd, .html, .d
 | Empirical quantile intervals and p values | `ci_method = "empirical"` | Kim et al. (2017, 2022) |
 | AAPC for the full range, last N observations and custom ranges | `jp_control(aapc_full, aapc_last, aapc_ranges)` | Clegg et al. (2009) |
 | AAPC interval and comparison of the NCI Joinpoint program | `jp_control(aapc_variance = "nci")` | Clegg et al. (2009) |
+| Published conventions of the NCI Joinpoint software in one setting | `jp_control(preset = "nci")` | |
 | Exclusion of data points, shifted x values | `exclude = `, `shift = ` | |
 | Jump model and comparability ratio model | `jump = `, `comparability_ratio = ` | Chen et al. (2020) |
 | Pairwise tests of parallelism and coincidence, AAPC comparison, multiplicity adjustment | `jp_compare()` | Kim et al. (2004) |

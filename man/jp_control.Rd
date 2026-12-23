@@ -33,7 +33,8 @@ jp_control(
   tau_limits = c("between", "nci"),
   early_stop = c("none", "curtailed", "bvalue"),
   eq_support = c("kim2017", "kim2022"),
-  cores = 1
+  cores = 1,
+  preset = c("none", "nci")
 )
 }
 \arguments{
@@ -203,6 +204,11 @@ narrower intervals. The default is \code{"kim2017"}. See Details.}
 
 \item{cores}{Number of processes that fit the series given by \code{by}
 (default 1). See the section on parallel computing.}
+
+\item{preset}{\code{"nci"} changes the defaults of the other arguments to the
+published conventions of the NCI Joinpoint software; every argument given
+in the call keeps its value. \code{"none"} (default) uses the defaults shown
+above. See the section on the NCI conventions.}
 }
 \value{
 A list of class \code{jp_control}.
@@ -258,6 +264,49 @@ the fitted curve). With weights or correlated errors the
 standardized residuals need not average zero, and without centering the
 resampled trends would be shifted.
 }
+\section{Conventions of the NCI Joinpoint software}{
+
+\code{jp_control(preset = "nci")} sets what the help pages of the software and
+the articles they refer to describe. These differ from the defaults of the
+package:
+\itemize{
+\item \code{aapc_variance = "nci"}: the AAPC interval of Clegg et al. (2009), also
+used by \code{\link[=jp_compare]{jp_compare()}} (\href{https://surveillance.cancer.gov/help/joinpoint/setting-parameters/method-and-parameters-tab/apc-aapc-tau-confidence-intervals/average-annual-percent-change-aapc}{help page}).
+\item \code{tau_limits = "nci"}: a joinpoint interval holds the accepted grid points
+(\href{https://surveillance.cancer.gov/help/joinpoint/setting-parameters/method-and-parameters-tab/apc-aapc-tau-confidence-intervals/parametric-confidence-intervals-for-tau}{help page}).
+\item \code{eq_support = "kim2022"}: the modification of the empirical quantile
+method in Kim et al. (2022) (\href{https://surveillance.cancer.gov/help/joinpoint/setting-parameters/method-and-parameters-tab/apc-aapc-tau-confidence-intervals/empirical-quantile}{help page}).
+\item In \code{\link[=joinpoint]{joinpoint()}}, \code{cr_covariance = "nci"} when that argument is not given
+(\href{https://surveillance.cancer.gov/help/joinpoint/setting-parameters/advanced-analysis-tools-tab/jump-model-comparability-ratio}{help page}).
+\item In \code{\link[=jp_cluster]{jp_cluster()}}, \code{standardize = "compressed"} when that argument is not
+given (\href{https://surveillance.cancer.gov/help/joinpoint/setting-parameters/advanced-analysis-tools-tab/clustering/multi-group-clustering-steps}{help page}).
+}
+
+The placement rules, significance levels, numbers of permutations and
+resamples and the seeds are set to the published values too, which are also
+the defaults here. The weighted BIC, empirical quantile intervals and the
+recommended \code{kmax} are the defaults of \code{\link[=joinpoint]{joinpoint()}} and of the software
+since its version 5.0. \code{print()} shows the settings of the preset and those
+changed in the call, and \code{\link[=jp_export]{jp_export()}} and \code{\link[=jp_report]{jp_report()}} record them.
+
+The preset does not change what is chosen in the call of \code{\link[=joinpoint]{joinpoint()}}:
+\code{autocorrelation = "estimate"} is the estimate of this package, and
+\code{"nci"} the one that comes closest to the help of the software.
+
+The preset follows published conventions only. The results are those of
+this package, not of the NCI software, and can still differ: random
+numbers and rounding differ, and not every detail of the software is
+published. In particular:
+\itemize{
+\item For parametric joinpoint intervals the preset uses equation 6 of Lerman
+(1980), which the help of the software cites (\code{tau_interval = "lerman"}). The formula printed in that help differs and is available as
+\code{"literal"}. Joinpoint limits can differ by one observation from those
+of the software.
+\item \code{time_budget} can lower a recommended \code{kmax}, with a message; \code{Inf}
+prevents it.
+}
+}
+
 \section{Parallel computing}{
 
 With \code{cores} above 1, \code{\link[=joinpoint]{joinpoint()}} fits several series at the same time,
@@ -285,6 +334,9 @@ inside \code{parallel::mclapply()}) the series are fitted in that process.
 
 \examples{
 jp_control(n_grid = 1, aapc_last = c(5, 10))
+# Published conventions of the NCI Joinpoint software, but 999 permutations
+nci <- jp_control(preset = "nci", n_perm = 999)
+nci[c("aapc_variance", "tau_limits", "eq_support", "n_perm")]
 # Two processes for data with many series
 jp_control(cores = 2)$cores
 }

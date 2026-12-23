@@ -211,7 +211,7 @@ the \href{https://surveillance.cancer.gov/help/joinpoint/setting-parameters/adva
 the standard error of each adjusted old coding rate comes from the delta
 method, here with the variance \verb{CR^2 Var(r) + r^2 cr_variance},
 independently for each observation, and \code{cr_variance} is not used with
-constant variance.}
+constant variance. It is the default with \code{jp_control(preset = "nci")}.}
 
 \item{known_variance}{For estimates whose standard errors (\code{se}) or
 covariance (\code{vcov}) contain all of their variation around the trend,

@@ -560,6 +560,15 @@ jp_report_settings <- function(object, fits) {
         "as a jump"
       }, "."))
   }
+  p <- jp_preset_text(s)
+  if (!is.null(p)) {
+    code <- function(v) paste0("`", v, "`")
+    out <- c(out, paste0(
+      "The settings follow the published conventions of the NCI Joinpoint ",
+      "software", if (length(p$used)) paste0(" (", code(p$used), ")"),
+      if (length(p$changed)) paste0(", except for ", code(p$changed)), "."
+    ))
+  }
   if (length(out)) paste(c("", out), collapse = " ") else ""
 }
 
