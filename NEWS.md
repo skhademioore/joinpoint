@@ -93,6 +93,10 @@
   estimated ratio depends on where the joinpoint is placed.
 * `jump_estimates()` tests a supplied comparability ratio against 1 and gives
   its confidence interval; it returned `NULL` for these models before.
+* The vignette "Breaks that are not trends" shows how to put the standard
+  model, the jump model and the model with a known comparability ratio of one
+  series side by side, and rates with and without delay adjustment, and how to
+  read their differences.
 * `jp_survey()` turns the yearly estimates of `survey::svyby()` (means,
   proportions, ratios, with one or several by-variables) into data for
   `joinpoint()`, with their standard errors and their covariance between

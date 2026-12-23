@@ -148,6 +148,109 @@ choice. When no such study exists, the jump model estimates the ratio from
 the series itself, at the price of confounding with any change of slope
 near the coding change.
 
+## The models side by side
+
+The [help of the NCI Joinpoint
+program](https://surveillance.cancer.gov/help/joinpoint/setting-parameters/advanced-analysis-tools-tab/jump-model-comparability-ratio)
+recommends fitting both the jump model and the comparability ratio model and
+examining them carefully before choosing one. A list of the arguments that
+differ keeps all other settings the same:
+
+```{r}
+variants <- list(
+  Standard = list(),
+  Jump = list(jump = 1978),
+  `Known ratio` = list(jump = 1978, comparability_ratio = 1.03,
+                       cr_variance = 0.01^2)
+)
+fits <- lapply(variants, function(v) {
+  do.call(joinpoint, c(list(heart, "year", "rate", kmax = 3,
+                            ci_method = "parametric"), v))
+})
+side_by_side <- function(estimates) {
+  do.call(rbind, lapply(names(fits), function(v) {
+    cbind(variant = v, estimates(fits[[v]]))
+  }))
+}
+side_by_side(apc)[, c("variant", "start", "end", "estimate", "lower",
+                      "upper")]
+side_by_side(aapc)[, c("variant", "start", "end", "estimate", "lower",
+                       "upper")]
+```
+
+The start and end of the segments show the joinpoints. `joinpoints()` gives
+their intervals in the same way, and `jump_estimates()` the ratio of the
+second and third model. The fitted curves on one graph:
+
+```{r, fig.alt = "Heart disease death rate by year from 1950 with three fitted curves: the standard joinpoint model, the jump model and the model with a known comparability ratio. The last two step up after 1978 and nearly coincide."}
+curves <- side_by_side(function(f) {
+  data.frame(year = heart$year, rate = fitted(f),
+             new = !is.null(jump_estimates(f)) & heart$year > 1978)
+})
+ggplot(heart, aes(year, rate)) +
+  geom_point(alpha = 0.5) +
+  geom_line(aes(color = variant, group = interaction(variant, new)), curves,
+            linewidth = 0.8) +
+  scale_color_joinpoint(name = NULL) +
+  labs(x = "Year", y = "Rate per 100,000") +
+  theme_joinpoint()
+```
+
+All three place the joinpoint in 1966. The standard model takes the step of
+1979 for part of the trend, so its decline after 1966 is slower.
+
+There is no test between these fits. They describe the same observations, so
+their estimates are not independent: overlapping intervals do not show that
+the models agree, nor separate ones that they differ significantly, and
+`jp_compare()`, which is for different groups, does not apply. Read a
+difference as the sensitivity of the conclusion to how the coding change is
+handled:
+
+* If the joinpoints, the signs and the sizes of the trends agree, the coding
+  change does not matter for the conclusion.
+* If the standard model differs from the other two, it has probably taken the
+  step for a trend.
+* If the jump model differs from the model with a ratio from a double coding
+  study, compare the two ratios, and look for a joinpoint near the change or a
+  steep segment that offsets a large jump. The known ratio is then usually the
+  safer choice, unless the study covered another population or few years.
+
+## Rates with and without delay adjustment
+
+Cancer registries receive some cases late, so the rates of the last years are
+too low at first. Delay adjusted rates correct for this with factors estimated
+from earlier reports. The NCI Joinpoint program can analyze [both statistics of
+each
+cohort](https://surveillance.cancer.gov/help/joinpoint/setting-parameters/input-file-tab/delay-adjusted-statistics)
+and shows them together. Here the two series are stacked and told apart with
+`by`. The data are simulated, with a steady rise of 1% per year and made-up
+delay factors:
+
+```{r, fig.alt = "Simulated incidence rate by year, 2000 to 2022, as reported and adjusted for reporting delay, each with its fitted joinpoint model. The two agree until about 2015; then the reported rates level off and fall while the adjusted rates keep rising."}
+set.seed(1)
+year <- 2000:2022
+delay <- c(rep(1, 16), 1.005, 1.01, 1.015, 1.025, 1.04, 1.07, 1.13)
+adjusted <- 50 * exp(0.01 * (year - 2000) + rnorm(length(year), sd = 0.008))
+both <- rbind(
+  data.frame(series = "Delay adjusted", year, rate = adjusted),
+  data.frame(series = "As reported", year, rate = adjusted / delay)
+)
+fit_delay <- joinpoint(both, year, rate, by = "series", kmax = 2,
+                       ci_method = "parametric")
+apc(fit_delay)[, c("series", "start", "end", "estimate", "lower", "upper")]
+autoplot(fit_delay, layout = "overlay")
+```
+
+The reported rates show a joinpoint and a recent decline that is only
+reporting delay; the adjusted rates keep rising without a joinpoint. A recent
+change that appears in the reported rates alone should not be read as a change
+of the trend.
+
+`age_adjust()` calculates both rates from counts by age, with and without its
+argument `delay`. Again the two fits share their data and are not to be tested
+against each other. The delay factors are themselves estimates, which the
+intervals do not include.
+
 ## Reference
 
 Chen HS, Zeichner S, Anderson RN, Espey DK, Kim HJ, Feuer EJ (2020). The
