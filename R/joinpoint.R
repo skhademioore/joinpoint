@@ -382,7 +382,8 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
 #'   precision of the data, and up to 99% when a very large change fell
 #'   exactly on an observed `x`, where the joinpoint is always found. A large
 #'   change between two observations needs candidates there (`n_grid` in
-#'   [jp_control()]); otherwise the intervals can miss it. The interval
+#'   [jp_control()]); otherwise the intervals can miss it. A message says
+#'   so when a selected joinpoint lies near a long gap. The interval
 #'   of an AAPC over several segments allows for the estimated joinpoints in
 #'   every fit (see `aapc_variance` in [jp_control()]). Empirical
 #'   quantile intervals re-estimate the joinpoints in every resample; see

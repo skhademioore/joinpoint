@@ -193,6 +193,40 @@ Continuous joinpoints are fitted with parametric intervals and selection by
 a criterion; the empirical quantile method and the permutation test would
 need the same search for every resampled data set.
 
+### Gaps and sparse series
+
+Observations need not be equally spaced: the model uses the actual times.
+A long gap is a problem only for the default search, which places joinpoints
+at observations. If the trend changed inside the gap, no candidate is near
+the change, and the search may need several joinpoints to imitate one.
+Mortality from heart disease in the United States shows this when we remove
+the years 1963 to 1969, around the turning point:
+
+```{r}
+heart <- subset(us_mortality, cause == "Heart Disease" & year >= 1950)
+gap <- subset(heart, year <= 1962 | year >= 1970)
+years <- function(data, ...) {
+  fit <- joinpoint(data, year, rate, kmax = 3, ci_method = "parametric", ...)
+  joinpoints(fit)$estimate
+}
+years(heart)
+years(gap)
+years(gap, control = jp_control(n_grid = 9))
+years(gap, continuous = TRUE)
+```
+
+The message appears when a selected joinpoint lies near a gap of at least
+three times the usual spacing: at one of its ends, or within half the length
+of the gap from it. With candidates inside the gap, the model
+finds the single change again. The price is a less precise trend next to the
+gap, because the data do not say where in it the change happened.
+
+In a sparse series, for example with a survey every five years, it is
+worth fitting the model both ways. If the number of joinpoints or the last
+APC depends on the search, the data do not settle the question, and the
+report should say so. Autocorrelated errors follow the elapsed time between
+observations and not their order.
+
 ## References
 
 Czajkowski M, Gill R, Rempala G (2008). Model selection in logistic

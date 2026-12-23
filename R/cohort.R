@@ -384,6 +384,19 @@ jp_fit_cohort <- function(d, spec, cohort_index = 1L) {
     models[[i]] <- m
   }
 
+  if (!spec$continuous && ctrl$n_grid == 0L) {
+    ks_fit <- vapply(models, function(m) as.numeric(m$k), numeric(1))
+    gap <- jp_gap_near(x, models[[match(k_sel, ks_fit)]]$tau)
+    if (length(gap)) {
+      msg <- paste0("a joinpoint lies near the gap ", gap, " in the ",
+                    "observations. The change may have happened inside it: ",
+                    "allow this with jp_control(n_grid = 9)",
+                    if (!glm) " or continuous = TRUE", ".")
+      message("Cohort ", spec$label, ": ", msg)
+      notes <- c(notes, msg)
+    }
+  }
+
   f <- structure(list(
     data = d, x = x, y = y, S = S, rho = rho, models = models,
     k_selected = k_sel, k_statistical = k_stat, kmin = kmin, kmax = kmax,
@@ -398,6 +411,21 @@ jp_fit_cohort <- function(d, spec, cohort_index = 1L) {
   # points are predicted from the model).
   f$fitted <- lapply(models, function(m) jp_fitted_at(f, m, d$x))
   f
+}
+
+# Gaps of at least three times the usual (median) spacing with one of the
+# joinpoints `tau` at an end or within half the length of the gap from it, as
+# text; character(0) if none. A change inside a gap often moves the joinpoints
+# to observations a little beyond its end.
+jp_gap_near <- function(x, tau) {
+  ux <- sort(unique(x))
+  i <- which(diff(ux) >= 3 * stats::median(diff(ux)) * (1 - 1e-8))
+  near <- vapply(i, function(j) {
+    len <- ux[j + 1L] - ux[j]
+    any(pmax(ux[j] - tau, tau - ux[j + 1L]) <= len / 2)
+  }, logical(1))
+  i <- i[near]
+  toString(paste(ux[i], "to", ux[i + 1L]))[length(i) > 0L]
 }
 
 # Linear predictor at `xs`: the trend with the jump, plus the effect of the
