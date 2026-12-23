@@ -184,6 +184,27 @@ test_that("a joinpoint on an irregular grid is found", {
   expect_equal(joinpoints(f)$estimate, 3)
 })
 
+test_that("the fit keeps every hinge that the search accepts", {
+  # Relative to its norm the hinge at 4 differs from a line by about 1e-8.
+  x <- c(0:5, 1e8 * (1:6))
+  y <- 10 + .5 * pmax(x - 2, 0) * (x <= 5) + .1 * sin(3 * seq_along(x))
+  f <- L(data.frame(x, y), kmin = 1, kmax = 1, method = "bic")
+  tau <- joinpoints(f)$estimate
+  expect_lt(tau, 6)
+  # The same model with the shorter side of the hinge and x in units of 1e8.
+  ref <- sum(lm.fit(cbind(1, x / 1e8, pmax(tau - x, 0)), y)$residuals^2)
+  expect_equal(model_selection(f)$criteria$sse, ref, tolerance = 1e-6)
+  # A covariate equal to the hinge adds nothing.
+  x <- 1:20
+  y <- 10 + sin(x)
+  fit <- function(z = NULL) {
+    joinpoint:::jp_fit_fixed(x, y, 1 / (1 + x %% 3), 8, z)
+  }
+  dup <- fit(cbind(z = .1 + 3 * pmax(x - 8, 0) - .7 * x))
+  expect_equal(dup$sse, fit()$sse)
+  expect_equal(dup$fitted, fit()$fitted)
+})
+
 test_that("criteria and the search keep small SSEs beside large changes", {
   x <- 1:30
   f <- L(data.frame(x, y = 1e5 * pmax(x - 10, 0) + pmax(x - 21, 0) +

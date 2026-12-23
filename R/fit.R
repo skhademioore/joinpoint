@@ -13,12 +13,17 @@ jp_design <- function(x, tau, extra = NULL) {
 
 # Generalized least squares fit with fixed joinpoints. The x variable is
 # centered internally and coefficients are returned on the original x scale.
+# The tolerance is far below the default of qr(): on an irregular grid a hinge
+# can differ from a line by little more than a few observations close together,
+# relative to its norm, and the search accepts it (it works with the shorter
+# side of the hinge). The default would drop it and fit another model than the
+# one selected. Columns that are linearly dependent stay far below this value.
 jp_fit_fixed <- function(x, y, S, tau, extra = NULL, U = jp_whiten_mat(S)) {
   ctr <- mean(x)
   X <- jp_design(x - ctr, tau - ctr, extra)
   Xw <- jp_apply_whiten(U, X)
   yw <- drop(jp_apply_whiten(U, y))
-  qx <- qr(Xw, tol = if (is.null(scale)) 1e-7 else 1e-11)
+  qx <- qr(Xw, tol = 1e-11)
   b <- qr.coef(qx, yw)
   b[is.na(b)] <- 0
   fitted <- drop(X %*% b)

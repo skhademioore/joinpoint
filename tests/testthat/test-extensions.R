@@ -367,6 +367,7 @@ test_that("an estimated dispersion gives the inference of quasi-likelihood", {
   expect_equal(unname(as.matrix(me[c("estimate", "se", "statistic", "p_value")])),
                unname(ref$coefficients), tolerance = 1e-6)
   expect_equal(me$df, rep(ref$df.residual, 2))
+  expect_output(print(f), "conditional on the selected number of joinpoints\\.")
   # Not a Gaussian fit: no R squared.
   expect_true(is.na(model_selection(f)$criteria$r_squared))
 })
