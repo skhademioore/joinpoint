@@ -1,5 +1,18 @@
 # joinpoint (development version)
 
+* `jp_survival()` fits joinpoint models to the survival of patients by year of
+  diagnosis, from life tables (Yu et al. 2009): cause specific or all cause
+  survival, or relative survival with the expected survival given. It
+  estimates the annual percent change of the hazard in each segment, handles
+  recent years with a short follow-up, and by default allows for variation
+  between years of diagnosis, which the published method does not
+  (`overdispersion = FALSE`). `survival_change()` gives the annual change of
+  survival in percentage points, `predict()` observed and fitted survival with
+  projected values marked, `jp_proportionality()` tests whether all intervals
+  since diagnosis share one trend, and `jp_life_table()` makes the life tables
+  from individual records. `apc()`, `aapc()`, `joinpoints()`,
+  `model_selection()`, `autoplot()`, `tidy()` and `glance()` work on the
+  fits. `simulated_survival` is a simulated data set for the examples.
 * `jp_bayes()` fits Bayesian joinpoint models with an unknown number of
   joinpoints, with Stan through the rstan or the cmdstanr package: normal
   errors (estimated variance, known standard errors, autocorrelated errors),

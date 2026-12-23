@@ -100,6 +100,7 @@ jp_report(fit, "report.qmd")               # Quarto report (also .Rmd, .html, .d
 | Exhaustive grid search with placement constraints and points between observations | `jp_control(min_obs_end, min_obs_between, n_grid)` | Lerman (1980) |
 | Continuous joinpoints, exact least squares | `continuous = TRUE` | Hudson (1966) |
 | Poisson and logistic joinpoint models, exact maximum likelihood, optional quasi-likelihood dispersion | `family = `, `overdispersion = ` | Czajkowski et al. (2008) |
+| Survival by year of diagnosis: joinpoint model for life tables, relative survival, annual change of survival, projected survival | `jp_survival()`, `survival_change()`, `jp_life_table()` | Yu et al. (2009); Mariotto et al. (2021) |
 | Covariates such as seasonal terms | `covariates = ` | |
 | Complex surveys: estimates of the survey package, or individual records with weights, strata, clusters or replicate weights, optionally adjusted for covariates | `jp_survey()`, `jp_survey_records()` | |
 | BIC, BIC3, weighted BIC and its alternative, data dependent selection | `method = ` | Kim et al. (2023) |
@@ -130,9 +131,8 @@ standard errors (`se = `) or covariance matrix (`vcov = `).
 `jp_survey_records()` calculates them from the records, with weights, strata
 and clusters or replicate weights.
 
-Not covered: joinpoint models for survival data, and the search for
-joinpoints in the individual records of a survey in a single step
-(`jp_survey_records()` works in two).
+Not covered: the search for joinpoints in the individual records of a survey
+in a single step (`jp_survey_records()` works in two).
 
 The grid search is written in C++ and evaluates each candidate model from
 cross products only, so permutation tests and empirical quantile
@@ -157,6 +157,7 @@ the same results.
 | `jp_compare()` | Pairwise tests of parallelism and coincidence, AAPC comparisons |
 | `jp_bayes()`, `jp_prior()`, `jp_sensitivity()` | Bayesian models with an unknown number of joinpoints, their prior and its influence |
 | `jp_cluster()`, `age_adjust()` | Clustering of age groups, regions or other groups; direct age adjustment |
+| `jp_survival()`, `survival_change()`, `jp_proportionality()`, `jp_life_table()` | Survival by year of diagnosis: models, annual change of survival, check of proportional hazards, life tables from individual records |
 | `jp_save()`, `jp_report()` | Tables, figures and complete reports in document formats |
 | `jp_export()` | Every result table as delimited text or an Excel workbook, also in the layout of the NCI Joinpoint software |
 | `autoplot()`, `plot_apc()`, `plot_aapc()`, `plot_models()`, `plot_selection()`, `plot_residuals()` | Figures |
