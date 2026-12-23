@@ -38,6 +38,20 @@ reference:
   - joinpoint
   - jp_control
 
+- title: Bayesian models
+  desc: >
+    Joinpoint models with an unknown number of joinpoints, fitted with Stan
+    through rstan or cmdstanr, their prior and their results.
+  contents:
+  - jp_bayes
+  - jp_prior
+  - jp_sensitivity
+  - apc.jp_bayes
+  - predict.jp_bayes
+  - autoplot.jp_bayes
+  - tidy.jp_bayes
+  - as_draws_array.jp_bayes
+
 - title: Survey and imputed data
   desc: >
     Yearly estimates of a complex survey, with their covariance between
@@ -130,6 +144,7 @@ articles:
   contents:
   - model-selection
   - uncertainty
+  - bayesian-models
   - survey-data
   - comparing-groups
   - coding-changes

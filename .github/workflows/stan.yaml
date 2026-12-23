@@ -1,0 +1,64 @@
+# Bayesian models with both Stan interfaces. The jobs of R-CMD-check.yaml run
+# without CmdStan and skip these tests.
+name: Stan
+
+on:
+  push:
+    branches: [main, 'pre-release/**']
+  pull_request:
+    branches: [main, 'pre-release/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stan:
+    name: rstan and cmdstanr
+    runs-on: ubuntu-latest
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      CMDSTAN_VERSION: "2.40.0"
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+          extra-repositories: https://stan-dev.r-universe.dev
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          # rstan compiles models with the headers of BH and RcppEigen, which
+          # its binary does not bring along.
+          extra-packages: local::., any::BH, any::RcppEigen
+
+      - name: Cache CmdStan
+        uses: actions/cache@v4
+        with:
+          path: ~/.cmdstan
+          key: cmdstan-${{ env.CMDSTAN_VERSION }}-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Install CmdStan
+        run: |
+          dir <- path.expand(file.path("~/.cmdstan", paste0("cmdstan-", Sys.getenv("CMDSTAN_VERSION"))))
+          cmdstanr::check_cmdstan_toolchain()
+          if (!dir.exists(dir)) {
+            cmdstanr::install_cmdstan(version = Sys.getenv("CMDSTAN_VERSION"), cores = 2)
+          }
+          cat("cmdstanr", format(packageVersion("cmdstanr")), "from", packageDescription("cmdstanr")$Repository, "\n")
+          cat("CmdStan", cmdstanr::cmdstan_version(), ", rstan", format(packageVersion("rstan")), "\n")
+        shell: Rscript {0}
+
+      - name: Test
+        run: |
+          library(testthat)
+          library(joinpoint)
+          r <- as.data.frame(test_dir("tests/testthat", filter = "bayes", reporter = "progress",
+                                      package = "joinpoint", load_package = "installed"))
+          # Here nothing may be skipped.
+          if (any(r$skipped)) stop("Skipped: ", toString(r$test[r$skipped]))
+        shell: Rscript {0}
