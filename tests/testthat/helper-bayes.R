@@ -55,3 +55,21 @@ exact_number <- function(x, y, kmax, v = rep(1, length(x)), known = FALSE,
   w <- colSums(exp(l - max(l))) * (pk / tabulate(k + 1))[k + 1]
   as.numeric(tapply(w, k, sum) / sum(w))
 }
+
+# Replaces the sampler for a single placement with known standard errors, whose
+# posterior needs no sampling.
+fake_stan <- function(env = parent.frame()) {
+  testthat::local_mocked_bindings(
+    jp_stan_backend = function(...) "none",
+    jp_stan_sample = function(program, data, pars, opt, fixed = FALSE) {
+      if (!fixed || data$M != 1) stop("The sampler is called.")
+      v <- c("placement", "p_number[1]", paste0("p_at[", seq_len(data$C), "]"))
+      a <- array(0, c(opt$iter_sampling, opt$chains, length(v)),
+                 list(NULL, NULL, v))
+      a[, , 1:2] <- 1
+      list(draws = a)
+    },
+    jp_bayes_diagnose = function(...) list(notes = NULL),
+    .package = "joinpoint", .env = env
+  )
+}

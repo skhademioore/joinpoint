@@ -208,7 +208,7 @@ jp_reselect_task <- function(a) {
     data.frame(
       range = names(ranges)[i], start = (r %||% last)[1L],
       end = (r %||% last)[2L], estimate = jp_pct(trend(final, r), a$log),
-      mean = jp_pct(mean(th), a$log), lower = jp_pct(q[1L], a$log),
+      mean = mean(jp_pct(th, a$log)), lower = jp_pct(q[1L], a$log),
       upper = jp_pct(q[2L], a$log)
     )
   })

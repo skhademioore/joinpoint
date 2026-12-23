@@ -34,9 +34,9 @@ less the interval survival).}
 A data frame with the by-variables, the year of diagnosis (named as
 in the data), \code{time}, the \code{fit} with \code{lower} and \code{upper} limits (level
 from \code{alpha_apc} of \code{\link[=jp_control]{jp_control()}}), the \code{observed} value, missing where
-the interval was not observed, and \code{projected}, \code{TRUE} where the fit goes
-beyond the follow-up of that year of diagnosis or beyond the years of the
-data. With expected survival all values are relative survival; the
+the interval was not observed, and \code{projected}, \code{TRUE} where the interval
+(for cumulative survival any interval up to it) was not observed for that
+year of diagnosis. With expected survival all values are relative survival; the
 observed one can exceed 1.
 }
 \description{

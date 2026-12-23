@@ -26,7 +26,8 @@ band; \code{"joinpoints"}: the probability of a joinpoint at each position;
 joinpoints; \code{"yearly"}: the yearly percent change with its band.}
 
 \item{model}{\code{"average"} over the number of joinpoints, \code{"final"} or a
-number, for the trend and the yearly change.}
+number, for the trend and the yearly change. A number with fewer than 100
+draws has no trend line and no band.}
 
 \item{level}{Probability of the bands.}
 

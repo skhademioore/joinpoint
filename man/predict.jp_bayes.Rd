@@ -40,7 +40,7 @@ observations.}
 }
 \value{
 A data frame with the by-variables, \code{x}, \code{fit} (posterior median),
-\code{lower} and \code{upper}; for \code{as.data.frame()} the observed values and the
+\code{lower} and \code{upper}, missing with fewer than 100 draws; for \code{as.data.frame()} the observed values and the
 trend of every observation.
 }
 \description{

@@ -105,7 +105,8 @@ backend and version. \code{NULL} draws one.}
 
 \item{adapt_delta}{Target acceptance rate of the sampler.}
 
-\item{max_placements}{Largest number of placements to sum over: by default
+\item{max_placements}{Largest number of placements to sum over, those of
+all numbers of joinpoints with a positive prior probability: by default
 20,000 for normal errors, 5,000 for counts and with estimated
 autocorrelation.}
 
@@ -154,7 +155,9 @@ variance, constant or proportional to \code{se^2}; with
 errors can follow a first order autoregression with a given or an
 estimated correlation (uniform prior between 0 and 1, in elapsed time).
 Joinpoints and autocorrelation can explain the same pattern; a short
-series cannot tell them apart.
+series cannot tell them apart. A series that lies exactly on one of the
+trends compared, such as a constant series, has no residual variance to
+estimate and is refused, unless the standard errors are known.
 \item \code{family = "poisson"}, \code{"binomial"}: \code{count} with \code{population} as
 exposure or number of trials.
 \item \code{family = "negbin"}: counts with more variation than Poisson, with the

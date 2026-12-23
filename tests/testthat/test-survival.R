@@ -279,6 +279,106 @@ test_that("relative survival may be above 1 in the data, not in the model", {
   expect_true(all(is.finite(unlist(apc(f)[c("estimate", "lower", "upper")]))))
 })
 
+test_that("years without information follow the trend of the others", {
+  # The last two years have the first interval only, which has no deaths.
+  d <- data.frame(year = c(1:8, 1:6), interval = rep(1:2, c(8, 6)), n = 100,
+                  d = c(rep(0, 8), 20, 18, 15, 11, 10, 8), l = 0)
+  f <- fit_surv(d, kmax = 0)
+  g <- glm(cbind(d, n - d) ~ year, binomial("cloglog"), d[d$interval == 2, ])
+  b <- 100 * expm1(coef(g)[["year"]])
+  a <- apc(f)
+  expect_equal(a$estimate, b, tolerance = 1e-6)
+  expect_equal(c(a$start, a$end), c(1, 8))
+  # Without joinpoints every range has the slope of the segment.
+  r <- rbind(aapc(f), aapc(f, ranges = list(c(6, 8), c(7, 8), c(2, 5))))
+  same <- c("estimate", "lower", "upper", "p_value")
+  expect_equal(r[same], a[rep(1, 4), same], ignore_attr = TRUE)
+  expect_true(all(r$within_segment))
+  expect_output(print(f), "from 6 of 8 years of diagnosis \\(1-6\\)")
+  s <- survival_change(f, times = 2)
+  expect_equal(c(s$start, s$end), c(1, 1, 8, 8))
+  expect_true(all(s$projected))
+  # With a joinpoint: average over the years, the last slope continued.
+  set.seed(13)
+  d <- surv_data(n = 5000, b = c(0.02, -0.1), tau = 9)
+  d$d[d$interval == 1] <- 0
+  f <- fit_surv(d, kmin = 1, kmax = 1)
+  g <- fit_surv(transform(d[d$interval > 1, ], interval = interval - 1),
+                kmin = 1, kmax = 1)
+  expect_equal(joinpoints(f), joinpoints(g))
+  a <- apc(f)
+  expect_equal(a$estimate, apc(g)$estimate, tolerance = 1e-6)
+  expect_equal(a$end[2], 19)
+  w <- a$end - a$start
+  expect_equal(aapc(f)$estimate,
+               100 * expm1(sum(w * log1p(a$estimate / 100)) / 19))
+  m <- f$fits[[1]]$models[["1"]]
+  line <- function(x, s) m$intercepts[s] + m$slopes[s] * x
+  expect_equal(aapc(f)$log_estimate, unname(line(19, 2) - line(0, 1)) / 19)
+})
+
+test_that("intervals without excess deaths are left out everywhere", {
+  # Exactly the expected deaths, or fewer: nothing to estimate.
+  d <- data.frame(year = 1:8, interval = 1, n = 100, d = 10, l = 0, e = 0.9)
+  expect_error(fit_surv(d, expected = "e", kmax = 0), "no excess deaths")
+  expect_error(fit_surv(transform(d, d = 9), expected = "e", kmax = 0),
+               "no excess deaths")
+  d <- data.frame(year = rep(1:5, 2), interval = rep(1:2, each = 5),
+                  n = rep(c(200, 100), each = 5),
+                  d = c(60, 57, 52, 50, 45, rep(10, 5)), l = 0, e = 0.9)
+  f <- fit_surv(d, expected = "e", kmax = 0)
+  g <- fit_surv(d[1:5, ], expected = "e", kmax = 0)
+  expect_equal(model_selection(f), model_selection(g))
+  expect_equal(model_selection(f)$dispersion$df_cells, 3)
+  expect_equal(apc(f), apc(g))
+  expect_equal(nobs(f), 5)
+  expect_output(print(f), "no excess deaths in interval 2")
+  p <- predict(f, times = 2, type = "interval")
+  expect_equal(p$fit, rep(1, 5))
+  expect_true(all(is.na(p[c("lower", "upper")])))
+  expect_true(all(is.na(jp_proportionality(f)$apc$estimate[2])))
+  # Excess deaths in single years, but not over the years together.
+  d$d[6:10] <- c(11, 7, 8, 11, 6)
+  h <- fit_surv(d, expected = "e", kmax = 0)
+  expect_equal(apc(h), apc(g), tolerance = 1e-6)
+  expect_equal(model_selection(h)$dispersion, model_selection(g)$dispersion,
+               tolerance = 1e-6)
+  # The same in the only interval, with or without a joinpoint.
+  d <- data.frame(year = 1:10, interval = 1, n = 100, l = 0, e = 0.9,
+                  d = c(5, 5, 12, 14, 13, 6, 5, 5, 4, 6))
+  expect_error(fit_surv(d, expected = "e", kmax = 1),
+               "no excess deaths .* with 0")
+  # Placement rules count the years with information.
+  set.seed(14)
+  d <- surv_data(n = 5000, J = 2, last = 13, years = 0:12)
+  d$d[d$interval == 1] <- 0
+  f <- fit_surv(d[d$interval == 1 | d$year < 9, ], kmax = 1)
+  at <- is.finite(f$fits[[1]]$models[["1"]]$profile[, 1])
+  expect_equal((0:8)[at], 2:6)
+})
+
+test_that("too few years with information are reported", {
+  d <- data.frame(year = c(1:8, 1:2), interval = rep(1:2, c(8, 2)), n = 100,
+                  d = c(rep(0, 8), 20, 18), l = 0)
+  expect_error(fit_surv(d, kmax = 0), "three years .* not 2 .*interval 1")
+  d <- data.frame(year = c(1:8, 1:4), interval = rep(1:2, c(8, 4)), n = 100,
+                  d = c(rep(0, 8), 20, 18, 15, 16), l = 0)
+  expect_error(fit_surv(d, kmax = 1), "4 years of diagnosis with information")
+  expect_no_error(fit_surv(d))
+})
+
+test_that("a missing earlier interval projects cumulative survival only", {
+  d <- data.frame(year = rep(1:6, 2), interval = rep(1:2, each = 6),
+                  n = rep(c(100, 80), each = 6),
+                  d = c(12, 11, 9, 10, 9, 8, 8, 7, 6, 5, 4, 3), l = 0)[-3, ]
+  f <- fit_surv(d, kmax = 0)
+  p <- function(type) predict(f, years = 3, times = 1:2, type = type)
+  expect_equal(p("interval")$projected, c(TRUE, FALSE))
+  expect_equal(p("interval")$observed, c(NA, 1 - 6 / 80))
+  expect_equal(p("death")$projected, c(TRUE, FALSE))
+  expect_equal(p("cumulative")$projected, c(TRUE, TRUE))
+})
+
 test_that("the dispersion of yearly totals is used when it is larger", {
   set.seed(9)
   d <- surv_data(n = 20000, sd = 0.06)
