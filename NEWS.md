@@ -224,6 +224,15 @@
   `jp_cluster()` analyzes several cohorts at the same time. Results,
   messages, warnings and skipped series are the same for any number of
   processes. The default is one process.
+* `jp_export(layout = "nci")` writes the text files that the NCI Joinpoint
+  software exports (data, APCs, AAPCs, model estimates, model selection, final
+  selected models and jump models), with the same column names in the same
+  order, for scripts and spreadsheets that read them. The help page lists the
+  columns that are filled differently and the tables that are left out.
+* `jp_export(format = "xlsx")` writes an Excel workbook with one sheet per
+  table (needs the writexl package).
+* `jp_export()` has choices for missing values, line ends, the decimal
+  separator and the number of decimals of its text files.
 
 # joinpoint 0.1.0
 

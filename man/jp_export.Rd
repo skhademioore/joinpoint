@@ -10,7 +10,16 @@ jp_export(
   prefix = "joinpoint",
   model = c("all", "final"),
   comparison = NULL,
-  sep = ","
+  sep = ",",
+  layout = c("joinpoint", "nci"),
+  format = c("txt", "xlsx"),
+  missing = "NA",
+  eol = c("native", "unix", "windows"),
+  dec = ".",
+  digits = NULL,
+  quote_labels = TRUE,
+  flags = c("joinpoint", "final"),
+  repeat_header = FALSE
 )
 }
 \arguments{
@@ -25,7 +34,35 @@ jp_export(
 \item{comparison}{Optional result of \code{\link[=jp_compare]{jp_compare()}} to export with the
 fit.}
 
-\item{sep}{Field separator.}
+\item{sep}{Field separator of text files, for example \code{","}, \code{";"} or
+\code{"\\t"}.}
+
+\item{layout}{\code{"joinpoint"}, the tables of this package, or \code{"nci"}, those
+of the NCI Joinpoint software (see the section below).}
+
+\item{format}{\code{"txt"}, one text file per table, or \code{"xlsx"}, one Excel
+workbook.}
+
+\item{missing}{Text for missing values in text files, for example \code{"."}
+for SAS.}
+
+\item{eol}{Line ends of text files: \code{"native"} (those of this computer),
+\code{"unix"} or \code{"windows"}.}
+
+\item{dec}{Decimal separator of text files, \code{"."} or \code{","}.}
+
+\item{digits}{Number of decimals, or \code{NULL} for full precision. Whole
+numbers and values of the time variable are not affected; the limits of
+joinpoints, which can lie between them, are rounded.}
+
+\item{quote_labels}{With the NCI layout, put by-variable labels in quotes.}
+
+\item{flags}{With the NCI layout, the columns of \code{Data} that mark the
+joinpoints (\code{"joinpoint"}) and give the final model (\code{"final"}); \code{NULL}
+removes both.}
+
+\item{repeat_header}{With the NCI layout, repeat the variable names in
+text files before each cohort.}
 }
 \value{
 The paths of the written files, invisibly.
@@ -44,12 +81,88 @@ run. \code{saveRDS()} keeps the complete fitted object.
 The files of an earlier export to the same directory with the same
 prefix that this export does not write (tables that do not apply to this
 fit) are removed, so the directory always holds one consistent set.
+
+\code{format = "xlsx"} writes the same tables to one Excel workbook,
+\verb{<prefix>.xlsx}, with one sheet per table (this needs the writexl
+package, not Excel). Missing values are empty cells there.
 }
+\section{Layout of the NCI Joinpoint software}{
+
+\code{layout = "nci"} writes the files that the NCI Joinpoint software exports,
+for scripts and spreadsheets that read them: \code{Data}, \code{APC}, \code{AAPC},
+\code{Model.Estimates}, \code{Model.Selection}, \code{Final.Selected.Model} and, for a
+jump model, \code{Jump.Model}, named \verb{<prefix>.Export.<table>.txt}. The help
+system of the software describes the files and the choices offered here,
+but not their columns; names, order and meaning of the columns were taken
+from files exported by the software that its users
+published with their analyses. In particular:
+\itemize{
+\item Segments are numbered from 0. In \code{Data} the column \code{Model} holds the
+modeled values and \code{Joinpoints} the number of joinpoints; an observation
+on a joinpoint is marked in \code{Flag} and has no APC, and an asterisk
+follows an APC that differs significantly from zero. Joinpoints between
+observations are found in \code{Model.Estimates} only.
+\item \code{Model.Selection} holds the sequence of tests for the permutation test
+and the criteria of every model for the other methods. The number of
+permutations includes the observed data. The modified BIC, the weighted
+BIC of \code{method = "wbic_alt"} and the measures of the data dependent
+selection have no known column.
+}
+
+The files hold results of this package under the settings of the fit; they
+are not output of the NCI software. Parametric intervals of AAPCs over
+several segments and of joinpoints follow \code{aapc_variance} and \code{tau_limits}
+of \code{\link[=jp_control]{jp_control()}}, whose defaults differ from the software's.
+
+These columns are filled differently:
+\itemize{
+\item The covariances and correlations in \code{Model.Estimates} are those of the
+intercept and slope of the segment of the row. In the published files
+this holds for models without joinpoints; for others the values differ
+and do not agree with the standard errors in the same row.
+\item \verb{Auto Corr} is \code{Uncorrelated} or the autocorrelation; how the software
+writes the latter could not be confirmed. The same holds for the
+\verb{AAPC Index} of ranges other than \verb{Full Range}, which has the range
+name of \code{\link[=aapc]{aapc()}}.
+\item \verb{#Param} and \code{DF} count the coefficient of a jump model. With
+\code{known_variance = TRUE} the intervals and p values use the degrees of
+freedom \code{variance_df} of the fit, not \code{DF}.
+\item The comparability ratio in \code{Jump.Model} has the test and the limits of
+\code{\link[=jump_estimates]{jump_estimates()}}; the published files show a separate test of the ratio.
+\item Excluded observations are rows of \code{Data} with their modeled value.
+\item Statistics that empirical quantile intervals do not have are missing.
+\item Numbers have up to 15 significant digits unless \code{digits} is given; the
+software writes the decimals chosen for its display.
+\item A response calculated from counts and populations is named \code{observed},
+as in \code{\link[=as.data.frame.joinpoint]{as.data.frame.joinpoint()}}.
+\item A workbook (\code{format = "xlsx"}) has the same columns, but its name,
+\verb{<prefix>.nci.xlsx}, and the names of its sheets are those of this
+package, since no public source shows them.
+}
+
+The columns \verb{APC 95\% LCL}, \verb{Joinpoint 95\% LCL} and their upper limits name
+their level, and no published file shows them for another one. Fits with
+\code{alpha_apc} or \code{alpha_joinpoint} other than 0.05 are therefore refused.
+
+Results without a published example of their columns are left out, with a
+message: the data dependent selection, the minimum difference worth
+detecting, a supplied comparability ratio, comparisons, clustering and the
+run summary, all of which the default layout has. Likelihood fits and covariates have no counterpart.
+}
+
 \examples{
 tb <- subset(us_mortality, cause == "Tuberculosis")
 fit <- joinpoint(tb, year, rate, kmax = 2, ci_method = "parametric")
 dir <- file.path(tempdir(), "joinpoint-example")
 files <- jp_export(fit, dir)
 basename(files)
+# Files as the NCI Joinpoint software writes them, for SAS
+nci <- jp_export(fit, dir, layout = "nci", missing = ".", sep = "\t")
+basename(nci)
 unlink(dir, recursive = TRUE)
+}
+\references{
+National Cancer Institute. Joinpoint Help System: Exporting
+Results to Text.
+\url{https://surveillance.cancer.gov/help/joinpoint/viewing-results/exporting-results-from-joinpoint-output-item}
 }

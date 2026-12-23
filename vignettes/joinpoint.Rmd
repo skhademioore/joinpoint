@@ -122,7 +122,9 @@ knitr::kable(head(jp_table(fit, digits = 1), 8))
 `model_estimates()` gives the regression coefficients (segment intercepts,
 slopes and slope changes with their tests), and `model_selection()` the
 statistics used to choose the number of joinpoints. `jp_export()` writes
-every table to text files, one per table.
+every table to text files, one per table, or to an Excel workbook
+(`format = "xlsx"`). With `layout = "nci"` the files have the names and
+columns of those that the NCI Joinpoint software exports.
 
 ```{r, eval = FALSE}
 jp_export(fit, "results", prefix = "mortality")
