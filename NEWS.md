@@ -247,6 +247,14 @@
 * A limit of the interval of a jump is infinite, with a warning, when the data
   do not bound the jump on that side, for example when there are no events
   under the old coding.
+* `jp_control(preset = "nci")` sets the published conventions of the NCI
+  Joinpoint software at once: the AAPC interval, the limits of joinpoint
+  intervals and the resampled residuals and, where the arguments are not
+  given, the covariance of a comparability ratio in `joinpoint()` and the
+  standardization in `jp_cluster()`. Arguments given in the call keep their
+  values, and `print()`, `jp_export()` and `jp_report()` show the settings.
+  The help page names the sources and what can still differ. The defaults of
+  the package do not change.
 
 # joinpoint 0.1.0
 

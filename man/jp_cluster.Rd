@@ -77,7 +77,8 @@ fits and the final fits.}
 cluster rates: \code{"original"} (default) standardizes each cluster with its
 original age groups, their own rates and standard weights, as
 \code{\link[=age_adjust]{age_adjust()}} does; \code{"compressed"} uses the compressed age groups, as
-the NCI Joinpoint program does. Compression pools the counts and
+the NCI Joinpoint program does, and is the default with
+\code{jp_control(preset = "nci")}. Compression pools the counts and
 populations of the merged age groups, so when their population shares
 change over time the compressed rates can show a trend that no original
 age-specific rate has. Compression always serves the choice of the

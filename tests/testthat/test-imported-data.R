@@ -543,4 +543,12 @@ test_that("the sample analysis of the NCI Joinpoint software is reproduced", {
   expect_equal(a$end, c(2012, 2021))
   expect_equal(round(a$estimate, 2), c(-2.79, -1.44))
   expect_equal(a$lower > 0 | a$upper < 0, c(TRUE, FALSE))
+  # The same with the preset; the seed is that of the preset.
+  p <- jp_run(x, kmax = 4, n_resample = 500, preset = "nci")
+  expect_equal(p$settings$control$eq_support, "kim2022")
+  b <- apc(p)
+  b <- b[b$final & trimws(as.character(b$Sex)) == "Male and female", ]
+  expect_equal(b[c("start", "end")], a[c("start", "end")])
+  expect_equal(round(b$estimate, 2), c(-2.79, -1.44))
+  expect_equal(b$lower > 0 | b$upper < 0, c(TRUE, FALSE))
 })

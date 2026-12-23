@@ -615,6 +615,15 @@ print.joinpoint <- function(x, digits = 3, ...) {
       s$ci_method, if (s$ci_method == "empirical") {
         paste0(" (", jp_eq_support(s$control), " support)")
       }, "\n", sep = "")
+  p <- jp_preset_text(s)
+  if (!is.null(p)) {
+    txt <- c(paste0("Published conventions of the NCI Joinpoint software",
+                    if (length(p$used)) ": ", p$used),
+             if (length(p$changed)) paste0("Changed in the call: ", p$changed))
+    # Lines are not broken around the equal signs.
+    txt <- strwrap(gsub(" = ", "\001", txt, fixed = TRUE), exdent = 2L)
+    cat(gsub("\001", " = ", txt, fixed = TRUE), sep = "\n")
+  }
   for (g in seq_along(x$fits)) {
     f <- x$fits[[g]]
     cat("\nCohort: ", jp_cohort_label(x, g), "\n", sep = "")
