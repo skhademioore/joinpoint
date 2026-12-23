@@ -25,6 +25,14 @@ information of all parameters, the estimated joinpoints included. Their
 \code{df} is infinite (normal tests) with the dispersion fixed at 1, and the
 degrees of freedom of the dispersion (t tests) when it is estimated.
 }
+\details{
+For jump models the row \code{Jump} tests the coefficient divided by its
+standard error, like every other row. \code{\link[=jump_estimates]{jump_estimates()}} tests the jump
+with the joinpoints placed again without it, and gives the interval that
+belongs to that test. The p values of the two differ when the model has
+joinpoints, and for Poisson and binomial fits; report the one of
+\code{\link[=jump_estimates]{jump_estimates()}}.
+}
 \examples{
 tb <- subset(us_mortality, cause == "Tuberculosis")
 fit <- joinpoint(tb, year, rate, kmax = 2, ci_method = "parametric")

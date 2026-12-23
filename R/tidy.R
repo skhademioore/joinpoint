@@ -27,6 +27,10 @@
 #' equal to it. For fits with empirical quantile intervals it is the standard
 #' deviation of the resampled estimates and `statistic` is missing. Joinpoint
 #' locations have no test, and no standard error with parametric intervals.
+#' The coefficients, a jump included, have the tests of [model_estimates()],
+#' the estimate divided by its standard error, and limits that belong to them.
+#' For a jump report the p value and interval of [jump_estimates()] instead,
+#' which place the joinpoints again for each value of the jump.
 #'
 #' `glance()` gives one row per series: the number of joinpoints, `r.squared`,
 #' `sigma` (residual standard deviation, on the log scale for a log-linear

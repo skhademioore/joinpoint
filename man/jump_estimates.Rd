@@ -37,7 +37,7 @@ quantile of the F distribution with 1 and \code{df} degrees of freedom and \code
 the observations less all coefficients and joinpoints (with
 \code{known_variance = TRUE}, at most \code{F} above the minimum, with \code{variance_df}
 degrees of freedom). The p value is that
-of the same comparison at a jump of 0 and \code{test_statistic} its signed
+of the same comparison without a jump and \code{test_statistic} its signed
 square root, on the scale of a t statistic. Without joinpoints this is the
 t interval and test of the regression coefficient. The standard error
 takes the joinpoints as known; it is missing when a joinpoint lies next to
@@ -54,9 +54,19 @@ in every segment, and is missing when a joinpoint lies next to the change.
 The interval is not symmetric about the estimate and does not use the
 standard error.
 
-With joinpoints the values that fit well enough can form two ranges, one for
-each of two placements. The interval then runs from the lowest to the
-highest, and can contain 0 although the p value is below \code{alpha_jump}.
+With joinpoints the values that fit well enough can form several ranges, one
+for each of several placements. The interval then runs from the lowest to
+the highest. The p value is the smallest \code{alpha_jump} at which this interval
+does not contain 0, so the two always agree: it is that of the comparison at
+0, or at a jump of the other sign than the estimate if one fits better than
+0 does. Continuous joinpoints are placed again anywhere, not only at the
+observations, for each value of the jump.
+
+Report this test, not that of the row \code{Jump} in \code{\link[=model_estimates]{model_estimates()}} or
+\code{tidy(what = "coefficients")}. Those give the coefficient divided by its
+standard error, which does not compare the placements of the joinpoints
+with and without a jump, and the p values can lie on different sides of
+0.05.
 
 A limit is infinite when the data do not bound the jump on that side: with
 no events before or after the coding change, or when joinpoints on both

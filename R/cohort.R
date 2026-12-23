@@ -362,7 +362,8 @@ jp_fit_cohort <- function(d, spec, cohort_index = 1L) {
       m$jump_table <- jp_cr_table(spec$comparability_ratio, spec$cr_variance,
                                   ctrl$alpha_jump)
     } else {
-      conf <- jp_jump_confounded(m, cand, ctrl$alpha_joinpoint)
+      conf <- jp_jump_confounded(m, cand, ctrl$alpha_joinpoint,
+                                 ctrl$tau_interval)
       m$jump_table <- jp_jump_table(
         m, ctrl$alpha_jump,
         if (glm) {
@@ -370,7 +371,9 @@ jp_fit_cohort <- function(d, spec, cohort_index = 1L) {
                               ctrl$alpha_jump)
         } else {
           jp_jump_profile(m, y, S, cand, cons, covars, ctrl$alpha_jump,
-                          ctrl$engine)
+                          ctrl$engine, if (spec$continuous) {
+                            c(ctrl$min_obs_end, ctrl$min_obs_between)
+                          })
         },
         conf
       )
