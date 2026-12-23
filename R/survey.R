@@ -33,9 +33,10 @@
 #' had little more than one. `jp_survey()` warns below three. `smooth = TRUE`
 #' then keeps the variance of every year but draws the correlations towards
 #' their average (Ledoit and Wolf 2004), with the weight years / degrees of
-#' freedom, at most 1. In the same simulations this was much better than the
-#' covariance as estimated below three degrees of freedom per year, and
-#' about as good above.
+#' freedom, at most 1. A negative average counts as zero: the sampling errors
+#' of different years are rarely negatively correlated. In the same simulations
+#' this was much better than the covariance as estimated below three degrees of
+#' freedom per year, and about as good above.
 #'
 #' With `scale = "response"` the model is fitted to the logarithm of the
 #' estimates, as for other rates, and [joinpoint()] converts the covariance
@@ -183,7 +184,7 @@ jp_survey_units <- function(design, xn) {
             "the same sampling units in several years, the estimates are ",
             "correlated and the results may be wrong. ", advice)
   } else {
-    pairs <- unique(data.frame(units, time))
+    pairs <- unique(data.frame(units, time)[!is.na(time), ])
     if (anyDuplicated(pairs$units)) {
       warning("The same sampling units occur in several years, so the ",
               "yearly estimates are correlated, but the table has no ",
@@ -215,8 +216,10 @@ jp_smooth_estimates <- function(d) {
 }
 
 # Covariance with the correlations drawn towards their mean with weight `w`
-# (at most 1). A negative mean, which is not always a valid common
-# correlation, counts as zero. Values without variance stay uncorrelated.
+# (at most 1). A negative mean counts as zero: sampling errors of different
+# years are rarely negatively correlated, and the mean over n years is never
+# below -1 / (n - 1), where the common correlation would be singular. Values
+# without variance stay uncorrelated.
 jp_shrink_cor <- function(V, w) {
   s <- sqrt(diag(V))
   ok <- which(s > 0)

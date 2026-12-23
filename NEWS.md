@@ -288,6 +288,21 @@
   0.1.0 left it out.
 * Printed Poisson and binomial fits no longer say that their intervals are
   conditional on the estimated joinpoint locations.
+* Comparability ratio models with a shared `cr_variance` find the scale of the
+  error covariance also when it hardly changes the fit, which can happen when
+  the supplied ratio disagrees with the data by several of its standard
+  errors. The search stopped after 100 steps and could return a scale that
+  was too large.
+* `vcov` can be combined with a comparability ratio
+  (`cr_covariance = "shared"`), as its help page said.
+* With excluded observations at uneven gaps the autocorrelation estimate of
+  0.1.0, now `autocorrelation = "nci"`, could be the smaller of two maxima of
+  the likelihood, even with the wrong sign. The larger one is used. Series
+  without gaps are not affected.
+* `autocorrelation = 0L` means independent errors, like `0`; Poisson and
+  binomial fits refused it.
+* The lags of `plot_residuals(type = "acf")` are elapsed times. They depended
+  on whether years without a value were rows of the data.
 * `jp_control(preset = "nci")` sets the published conventions of the NCI
   Joinpoint software at once: the AAPC interval, the limits of joinpoint
   intervals and the resampled residuals and, where the arguments are not
@@ -313,12 +328,16 @@
   autocorrelated errors and Poisson and binomial fits. With future
   populations it also projects counts. The default is three observations, and
   more than five give a warning. The help page describes when the intervals
-  fail. `autoplot()`, `jp_table()`, `jp_save()`, `jp_export()` and
-  `jp_interactive()` accept the result.
+  fail. `autoplot()`, `jp_table()`, `jp_save()` and `jp_interactive()` accept
+  the result, and `jp_export(fit, dir, projection = p)` exports it with its
+  fit.
 * `jp_excluded()` compares the observations left out of a fit with `exclude`
   with the values expected from the trend of the others: the difference in
   percent and a prediction interval, and for rates calculated from counts the
   observed and the expected count.
+* A zero count of an excluded observation is shown as zero in
+  `as.data.frame()`, figures and exports. It was shown as half a count, which
+  is meant for the observations that enter the fit. Estimates do not change.
 
 # joinpoint 0.1.0
 

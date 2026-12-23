@@ -278,3 +278,49 @@ test_that("smoothing draws the variances towards one design effect", {
   expect_equal(jp_cell_df(des, factor(des$variables$t), 0),
                c(3, 1))
 })
+
+test_that("unused levels of a covariate do not matter", {
+  skip_if_not_installed("survey")
+  d <- data.frame(x = rep(1:3, each = 4), y = c(0, 1, 1, 0),
+                  g = factor(c("a", "b"), levels = c("a", "b", "unused")))
+  est <- function(d) {
+    suppressWarnings(suppressMessages(
+      jp_survey_records(d, x, y, weights = ~1, adjust = ~g)
+    ))
+  }
+  e <- est(d)
+  expect_equal(e, est(droplevels(d)))
+  expect_equal(e$estimate, rep(0.5, 3))
+  expect_equal(e$se, rep(sqrt(1 / 12), 3))
+  # A level that only unused records have.
+  d$g[1] <- "unused"
+  d$y[1] <- NA
+  expect_equal(est(d), est(droplevels(d)))
+})
+
+test_that("records without a time are left out", {
+  skip_if_not_installed("survey")
+  d <- data.frame(x = rep(1:3, each = 4), y = c(0, 1, 1, 0), id = 1:4)
+  d$x[1] <- NA
+  # Few records: smooth = TRUE is advised, which does not matter here.
+  est <- function(d) {
+    suppressWarnings(jp_survey_records(d, x, y, weights = ~1))
+  }
+  expect_message(e <- est(d), "1 records with missing x are left out")
+  expect_equal(e, est(d[-1, ]))
+  expect_equal(e$estimate, c(2 / 3, 0.5, 0.5))
+  # New clusters every year: without its year a record is in no stratum.
+  new <- function(d, ...) {
+    suppressWarnings(suppressMessages(
+      jp_survey_records(d, x, y, weights = ~1, cluster = ~id, ...)
+    ))
+  }
+  expect_equal(new(d, repeated = FALSE), new(d[-1, ], repeated = FALSE))
+  # The same clusters every year: the record stays in the design.
+  des <- survey::svydesign(ids = ~id, weights = ~1, data = d)
+  tab <- survey::svyby(~y, ~x, des, survey::svymean, covmat = TRUE)
+  e <- new(d, repeated = TRUE)
+  expect_equal(e$se, unname(survey::SE(tab)))
+  d$x <- NA_real_
+  expect_error(jp_survey_records(d, x, y, weights = ~1), "No record has")
+})

@@ -149,9 +149,10 @@ jp_mc_check <- function(mc, a, b) {
 
 # Simulated statistics that reach the observed one, ties included: the
 # tolerance is relative to the observed statistic and never raises the
-# threshold, whatever the sign of the statistic.
-jp_reaches <- function(t, stat) {
-  thr <- if (is.finite(stat)) stat - 1e-10 * abs(stat) else stat
+# threshold, whatever the sign of the statistic. A statistic that is zero
+# without a difference (F) must be compared as a ratio instead.
+jp_reaches <- function(t, stat, rel = 1e-10) {
+  thr <- if (is.finite(stat)) stat - rel * abs(stat) else stat
   t >= thr
 }
 

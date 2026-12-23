@@ -333,3 +333,39 @@ test_that("projections are printed, tabulated, exported and drawn", {
   skip_if_not_installed("gdtools")
   expect_s3_class(jp_interactive(p), "girafe")
 })
+
+test_that("projections share the labels and colors of the fitted part", {
+  d <- rbind(cbind(g = "a", bend_data()), cbind(g = "b", bend_data(20)))
+  f <- joinpoint(d, x, y, by = "g", kmax = 0, ci_method = "parametric")
+  p <- jp_project(f)
+  cohorts <- function(g) {
+    unique(unlist(lapply(g$layers, function(l) {
+      if (is.data.frame(l$data)) as.character(l$data$cohort)
+    })))
+  }
+  g <- autoplot(p, layout = "overlay", aapc = TRUE)
+  expect_length(cohorts(g), 2)
+  b <- ggplot2::ggplot_build(g)
+  expect_length(b$plot$scales$get_scales("colour")$get_limits(), 2)
+  line <- vapply(g$layers, function(l) inherits(l$geom, "GeomLine"), NA)
+  expect_equal(sum(line), 2)
+  expect_length(unique(unlist(lapply(b$data[line], `[[`, "colour"))), 2)
+  # One panel per cohort, titled with the AAPC.
+  g <- autoplot(p, aapc = TRUE)
+  expect_equal(nrow(ggplot2::ggplot_build(g)$layout$layout), 2)
+  expect_match(cohorts(g), "AAPC")
+  g <- autoplot(p, aapc = TRUE, cohorts = 1)
+  expect_match(g$labels$title, "AAPC")
+  expect_equal(cohorts(g), "a")
+})
+
+test_that("cohorts without a projection show their fit", {
+  d <- rbind(cbind(g = "a", bend_data()), cbind(g = "b", bend_data(20)))
+  f <- joinpoint(d, x, y, by = "g", kmax = 0, ci_method = "parametric")
+  p <- jp_project(f, newdata = data.frame(g = "a", x = max(d$x) + 1))
+  g <- autoplot(p, cohorts = 2)
+  expect_equal(length(g$layers), length(autoplot(f, cohorts = 2)$layers))
+  expect_no_match(g$labels$caption %||% "", "Dashed")
+  g <- autoplot(p)
+  expect_equal(nrow(ggplot2::ggplot_build(g)$layout$layout), 2)
+})

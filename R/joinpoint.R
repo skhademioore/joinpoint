@@ -418,7 +418,8 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
 #'   in (-1, 1), `"estimate"` or `"nci"`. Errors at `x_i` and `x_j` have the
 #'   correlation `rho^(|x_i - x_j| / d)`, with `d` the usual spacing (the
 #'   median interval between neighboring observations of the cohort, excluded
-#'   ones included), so `rho` is the correlation of errors `d` apart and
+#'   ones included, or the lower of the two middle intervals when their number
+#'   is even), so `rho` is the correlation of errors `d` apart and
 #'   unevenly spaced observations are handled by the elapsed time. A negative
 #'   value needs observations at whole multiples of `d`. See the section on
 #'   autocorrelated errors.
@@ -536,7 +537,8 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
 #'   the standard error of each adjusted old coding rate comes from the delta
 #'   method, here with the variance `CR^2 Var(r) + r^2 cr_variance`,
 #'   independently for each observation, and `cr_variance` is not used with
-#'   constant variance. It is the default with `jp_control(preset = "nci")`.
+#'   constant variance. It cannot be combined with `vcov`. It is the default
+#'   with `jp_control(preset = "nci")`.
 #' @param known_variance For estimates whose standard errors (`se`) or
 #'   covariance (`vcov`) contain all of their variation around the trend,
 #'   such as survey estimates: take them as they are (`TRUE`) instead of
@@ -710,6 +712,11 @@ joinpoint <- function(data, x, y = NULL, by = NULL, se = NULL, count = NULL,
     cr_covariance <- "nci"
   }
   cr_covariance <- match.arg(cr_covariance)
+  # Zero in any form (0L, a named zero) means independent errors.
+  if (is.numeric(autocorrelation) && length(autocorrelation) == 1L &&
+      isTRUE(autocorrelation == 0)) {
+    autocorrelation <- 0
+  }
   glm <- family != "gaussian"
   ci_method <- match.arg(ci_method %||%
                            if (glm || continuous || isTRUE(known_variance)) {
@@ -802,9 +809,9 @@ joinpoint <- function(data, x, y = NULL, by = NULL, se = NULL, count = NULL,
       stop("`comparability_ratio` must lie in [0.01, 100] and `cr_variance` ",
            "in [0, 100].", call. = FALSE)
     }
-    if (!is.null(vcov)) {
-      stop("The comparability ratio model cannot be combined with `vcov`.",
-           call. = FALSE)
+    if (!is.null(vcov) && cr_covariance == "nci") {
+      stop("`vcov` can be combined with a comparability ratio only with ",
+           "`cr_covariance = \"shared\"`.", call. = FALSE)
     }
   }
   if (!inherits(control, "jp_control")) {

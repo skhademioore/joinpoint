@@ -107,7 +107,8 @@ jp_fit_cohort <- function(d, spec, cohort_index = 1L) {
     u <- shared$u
     vl <- shared$v
     R0 <- if (is.matrix(S)) S else diag(S, length(S))
-    R0 <- R0 / mean(diag(R0))
+    unit <- mean(diag(R0))
+    R0 <- R0 / unit
     ft0 <- prelim(S)
     df0 <- n - 2L * (length(ft0$tau) + 1L) - NCOL(extra) * !is.null(extra)
     sc <- jp_fit_fixed(x, y, R0, ft0$tau, extra)$sse / df0
@@ -133,7 +134,7 @@ jp_fit_cohort <- function(d, spec, cohort_index = 1L) {
     }
     S <- jp_shared_cov(sc, R0, vl, u)
     attr(S, "known_scale") <- TRUE
-    attr(S, "shared") <- list(s = sc, R = R0, v = vl, u = u)
+    attr(S, "shared") <- list(s = sc, R = R0, v = vl, u = u, unit = unit)
     S
   }
   rho <- 0
@@ -420,7 +421,7 @@ jp_fit_cohort <- function(d, spec, cohort_index = 1L) {
     constraints = cons, jump_at = jump_at, extra = extra,
     comparability_ratio = spec$comparability_ratio, notes = notes,
     ranges = ranges, covariates = spec$covariates,
-    covariate_info = spec$covariate_info
+    covariate_info = spec$covariate_info, vcov = spec$vcov
   ), class = "jp_cohort")
   # Fitted values on the original scale for every observation (excluded
   # points are predicted from the model).

@@ -97,6 +97,8 @@ member of the subgroup. Do not remove records before the call; select
 them with a by-variable. Records with a missing outcome are also left out
 as a domain. This assumes that they are like the others of
 their year and group; otherwise impute them first and use \code{\link[=jp_pool]{jp_pool()}}.
+Records without a time are left out as well; when every year is a new
+sample they belong to no stratum and are removed from the design.
 
 \strong{Strata with one cluster} give no variance between clusters. The
 function stops and names them, unless \code{lonely_psu} or the option
@@ -139,12 +141,13 @@ given when they are too few for the covariance.
 Few clusters make the variance of every year uncertain too, and years with
 a variance that is too small by chance get too much weight, which produces
 false joinpoints. \code{smooth = TRUE} therefore draws the correlations towards
-their average, as in \code{\link[=jp_survey]{jp_survey()}}, and also the variances towards those of
-independent records times one design effect for the whole series. The
-weight is estimated: it is 1 when the design effects of the years differ no
-more than expected from their degrees of freedom. In simulations with 12 to
-40 clusters this brought the number of joinpoints and the APC intervals
-closer to their nominal values, but not fully.
+their average (or zero if that is negative), as in \code{\link[=jp_survey]{jp_survey()}}, and also
+the variances towards those of independent records times one design effect
+for the whole series. The weight of the variances is estimated: it is 1 when
+the design effects of the years differ no more than expected from their
+degrees of freedom. In simulations with 12 to 40 clusters this brought the
+number of joinpoints and the APC intervals closer to their nominal values,
+but not fully.
 }
 \examples{
 \dontshow{if (requireNamespace("survey", quietly = TRUE)) withAutoprint(\{ # examplesIf}

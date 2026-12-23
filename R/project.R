@@ -19,11 +19,12 @@
 #' should be short. The American Cancer Society estimates the cancer cases and
 #' deaths of the current year by projections of this kind; a joinpoint method
 #' was the most accurate of those tested for it over three to four years
-#' (Miller et al. 2021). In a comparison over 66 cancer registries the mean
-#' squared error of projections from the last segment grew from 2.4% at three
-#' years to 3.5% at five and 7.8% at ten years, and that of projections from
-#' the AAPC from 1.5% to 2.1% and 3.3% (Li et al. 2022; the errors are
-#' relative, and prostate cancer has a large part in the figure at ten years).
+#' (Miller et al. 2021). In a comparison over 66 cancer registries (41 of them
+#' at ten years) the mean squared error of projections from the last segment
+#' grew from 2.4% at three years to 3.5% at five and 7.8% at ten years, and
+#' that of projections from the AAPC from 1.5% to 2.1% and 3.3% (Li et al.
+#' 2022; the errors are relative, and prostate cancer has a large part in the
+#' figure at ten years).
 #' The default is therefore three observations, and more than five give a
 #' warning.
 #'
@@ -122,9 +123,10 @@
 #'   `upper`; for rates and proportions calculated from counts also the
 #'   `population` and the projected `count` with its limits `count_lower` and
 #'   `count_upper` (missing without a future population). [jp_table()] formats
-#'   it, [jp_save()] and [jp_export()] write it to files.
+#'   it, [jp_save()] writes it to a file, and `jp_export(fit, dir, projection =
+#'   p)` exports the projection `p` together with its fit.
 #' @references
-#' Li J, Chan N, Xue J, Tsoi KKF (2022). Time series models show comparable
+#' Li J, Chan NB, Xue J, Tsoi KKF (2022). Time series models show comparable
 #' projection performance with joinpoint regression: a comparison using
 #' historical cancer data from World Health Organization. Frontiers in Public
 #' Health 10:1003162. \doi{10.3389/fpubh.2022.1003162}
@@ -385,10 +387,6 @@ autoplot.jp_projection <- function(object, layout = c("facet", "overlay"),
          "jp_project().", call. = FALSE)
   }
   model <- attr(object, "model")
-  if (isTRUE(list(...)$aapc) && layout == "facet" && nrow(fit$cohorts) > 1L) {
-    stop("`aapc = TRUE` changes the panel titles and is not available for ",
-         "projections of several cohorts.", call. = FALSE)
-  }
   g <- autoplot.joinpoint(fit, model = model, layout = layout,
                           cohorts = cohorts, interactive = interactive, ...)
   id <- jp_row_cohort(fit, object)
@@ -396,6 +394,9 @@ autoplot.jp_projection <- function(object, layout = c("facet", "overlay"),
   if (!is.null(cohorts)) shown <- shown[cohorts]
   p <- jp_plain_projection(object)[id %in% shown, , drop = FALSE]
   id <- id[id %in% shown]
+  if (!nrow(p)) {
+    return(g)
+  }
   # The line starts at the last fitted value; the band opens from there.
   start <- do.call(rbind, lapply(unique(id), function(i) {
     f <- fit$fits[[i]]
@@ -407,13 +408,19 @@ autoplot.jp_projection <- function(object, layout = c("facet", "overlay"),
                                             "upper")]))
   labs <- vapply(shown, function(i) jp_cohort_label(fit, i), character(1))
   labs <- labs[!vapply(fit$fits[shown], is.null, logical(1))]
-  d$cohort <- factor(jp_cohort_label(fit, d$id), unique(labs))
+  # Panels and colors are those of the fitted part, whose cohort labels may
+  # hold the AAPC.
+  name <- jp_cohort_label(fit, d$id)
+  keys <- Find(Negate(is.null), lapply(g$layers, function(l) {
+    if (is.data.frame(l$data)) levels(l$data$cohort)
+  }))
+  d$cohort <- factor(keys[match(name, unique(labs))], keys)
   colored <- layout == "overlay" && nlevels(d$cohort) > 1L
-  d$tooltip <- paste0("<b>", jp_html(d$cohort), "</b><br>",
+  d$tooltip <- paste0("<b>", jp_html(name), "</b><br>",
                       jp_html(jp_title(fit$settings$x)), " ", jp_num(d$x),
                       "<br>Projected ", jp_num(d$estimate), " (",
                       jp_num(d$lower), ", ", jp_num(d$upper), ")")
-  d$data_id <- paste0(d$cohort, "|projection")
+  d$data_id <- paste0(name, "|projection")
   geom <- function(name) jp_geom(name, isTRUE(interactive))
   aes <- function(m) jp_ia_aes(m, isTRUE(interactive))
   pts <- d[-match(unique(id), d$id), ]

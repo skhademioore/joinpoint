@@ -21,8 +21,9 @@
 #' many years at once. The covariance `B` between years is therefore included. It
 #' is known only roughly from a few imputations, so its correlations are drawn
 #' towards their average within the series, with weight years / (m - 1), at
-#' most 1. If every year was imputed on its own, `independent = TRUE` leaves
-#' them out.
+#' most 1. A negative average counts as zero, because imputation errors of
+#' different years are rarely negatively correlated. If every year was imputed
+#' on its own, `independent = TRUE` leaves them out.
 #'
 #' **Why pool before the model is fitted.** The models of the single
 #' imputations have joinpoints in different years, or different numbers of
@@ -136,6 +137,7 @@ jp_pool <- function(object, x, y, se, by = NULL, fun = NULL, vcov = NULL,
            "out.", call. = FALSE)
     }
     jp <- attr(first, "jp")
+    jp_check_same_kind(tabs)
     lapply(tabs, jp_check_estimates)
     vcov <- lapply(tabs, attr, "vcov")
     df <- min(unlist(lapply(tabs, function(d) attr(d, "jp")$df)), Inf)
@@ -169,6 +171,12 @@ jp_pool <- function(object, x, y, se, by = NULL, fun = NULL, vcov = NULL,
   id <- lapply(tabs, function(d) {
     if (!all(c(keys, cols) %in% names(d))) {
       stop("All imputations must have the same columns.", call. = FALSE)
+    }
+    gone <- keys[vapply(d[keys], anyNA, logical(1))]
+    if (length(gone)) {
+      stop("Missing values in ", toString(gone), ": every estimate needs its ",
+           "time and by-variables. Leave these rows out or name the group.",
+           call. = FALSE)
     }
     do.call(paste, c(unname(lapply(d[keys], as.character)), sep = "\r"))
   })
@@ -252,6 +260,27 @@ jp_rubin <- function(Q, W, series, independent, df = Inf) {
   }
   list(estimate = rowMeans(Q), total = total, share = diag(B) / diag(total),
        df = max(df, 1))
+}
+
+# Results of jp_survey() can be pooled when they are estimates of the same
+# quantity: one scale, one time variable and the same by-variables.
+jp_check_same_kind <- function(tabs) {
+  kind <- lapply(tabs, function(d) {
+    jp <- attr(d, "jp")
+    list(scale = jp[c("log", "type")], keys = list(jp$x, sort(jp$by)))
+  })
+  same <- function(part) {
+    length(unique(lapply(kind, `[[`, part))) == 1L
+  }
+  if (!same("scale")) {
+    stop("The estimates of the imputations are on different scales; use the ",
+         "same `scale` (\"response\" or \"logit\") for all of them.",
+         call. = FALSE)
+  }
+  if (!same("keys")) {
+    stop("The estimates of the imputations have different time or ",
+         "by-variables.", call. = FALSE)
+  }
 }
 
 jp_no_series <- paste(

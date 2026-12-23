@@ -83,7 +83,8 @@ linear model \code{y = xb} (\code{FALSE}).}
 in (-1, 1), \code{"estimate"} or \code{"nci"}. Errors at \code{x_i} and \code{x_j} have the
 correlation \verb{rho^(|x_i - x_j| / d)}, with \code{d} the usual spacing (the
 median interval between neighboring observations of the cohort, excluded
-ones included), so \code{rho} is the correlation of errors \code{d} apart and
+ones included, or the lower of the two middle intervals when their number
+is even), so \code{rho} is the correlation of errors \code{d} apart and
 unevenly spaced observations are handled by the elapsed time. A negative
 value needs observations at whole multiples of \code{d}. See the section on
 autocorrelated errors.}
@@ -212,7 +213,8 @@ the \href{https://surveillance.cancer.gov/help/joinpoint/setting-parameters/adva
 the standard error of each adjusted old coding rate comes from the delta
 method, here with the variance \verb{CR^2 Var(r) + r^2 cr_variance},
 independently for each observation, and \code{cr_variance} is not used with
-constant variance. It is the default with \code{jp_control(preset = "nci")}.}
+constant variance. It cannot be combined with \code{vcov}. It is the default
+with \code{jp_control(preset = "nci")}.}
 
 \item{known_variance}{For estimates whose standard errors (\code{se}) or
 covariance (\code{vcov}) contain all of their variation around the trend,

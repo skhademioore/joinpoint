@@ -83,7 +83,7 @@ jp_light_select <- function(x, y, S, models, method, ctrl, cand, cons,
 #' the rest of the nation instead.
 #'
 #' @param object A `joinpoint` object with at least one by-variable,
-#'   fitted with uncorrelated errors.
+#'   fitted with uncorrelated errors (a diagonal `vcov` is accepted).
 #' @param type `"parallel"` or `"coincidence"`.
 #' @param alpha Significance level of the test.
 #' @param n_perm Number of permuted data sets.
@@ -135,7 +135,8 @@ jp_light_select <- function(x, y, S, models, method, ctrl, cand, cons,
 #' With `n` time points there are `2^n` exchanges within time points. When
 #' the groups have equal variances, exchanging every pair only mirrors the
 #' two groups, so p values cannot be much smaller than `2^(1 - n)`: 0.06 for
-#' 5 time points and 0.002 for 10. A warning is given when this is not below
+#' 5 time points and 0.002 for 10. With different variances the limit is
+#' `2^(-n)`. A warning is given when this is not below
 #' `alpha`; adjusted p values of many pairs need longer series.
 #' Excluded observations take no part in the test, and both groups must have
 #' the same time points.
@@ -199,7 +200,11 @@ jp_compare <- function(object, type = c("parallel", "coincidence"),
   if (is.null(object$by)) {
     stop("Pairwise comparison needs at least one by-variable.", call. = FALSE)
   }
-  if (any(vapply(object$fits, function(f) is.matrix(f$S), logical(1)))) {
+  # A diagonal matrix holds independent errors. The supplied matrix also
+  # gives the covariance between the groups, which the fits do not use.
+  correlated <- function(S) is.matrix(S) && any(S[row(S) != col(S)] != 0)
+  if (correlated(s$vcov) ||
+      any(vapply(object$fits, function(f) correlated(f$S), logical(1)))) {
     stop("Pairwise comparison requires uncorrelated errors.", call. = FALSE)
   }
   if (!is.null(s$jump) || s$family != "gaussian" || !is.null(s$covariates) ||
@@ -246,13 +251,16 @@ jp_compare <- function(object, type = c("parallel", "coincidence"),
   out <- do.call(rbind, rows)
   rownames(out) <- NULL
   if (permute == "nci") {
-    # Swapping every pair mirrors the two groups, so at least 2 of the 2^n
-    # arrangements reach the observed statistic.
-    np <- min(vapply(nulls, function(m) length(m$x) / 2, numeric(1)))
-    if (2^(1 - np) >= alpha) {
-      warning("With ", np, " time points the smallest p value of the ",
+    # The observed arrangement is one of 2^n. With equal variances swapping
+    # every pair mirrors the two groups, so at least 2 of them reach the
+    # observed statistic.
+    np <- vapply(nulls, function(m) length(m$x) / 2, numeric(1))
+    low <- 2^(vapply(nulls, `[[`, logical(1), "mirror") - np)
+    i <- which.max(low)
+    if (low[i] >= alpha) {
+      warning("With ", np[i], " time points the smallest p value of the ",
               "permutation within time points is about ",
-              signif(2^(1 - np), 2), ", so the test cannot reject reliably ",
+              signif(low[i], 2), ", so the test cannot reject reliably ",
               "at `alpha = ", alpha, "`; see `permute`.", call. = FALSE)
     }
   }
@@ -305,8 +313,13 @@ jp_compare_task <- function(a) {
 
 jp_compare_pair <- function(object, i1, i2, type, alpha, n_perm, seed,
                             ctrl, permute) {
-  f1 <- object$fits[[i1]]
-  f2 <- object$fits[[i2]]
+  # Only independent errors get here: a covariance matrix is diagonal.
+  as_variances <- function(f) {
+    if (is.matrix(f$S)) f$S <- unname(diag(f$S))
+    f
+  }
+  f1 <- as_variances(object$fits[[i1]])
+  f2 <- as_variances(object$fits[[i2]])
   if (length(f1$x) != length(f2$x) || any(f1$x != f2$x)) {
     stop("Compared cohorts must have the same independent variable values.",
          call. = FALSE)
@@ -347,9 +360,24 @@ jp_compare_pair <- function(object, i1, i2, type, alpha, n_perm, seed,
   }
   U <- jp_whiten_mat(S)
   tol <- jp_tiny(U, y, x, extra)
-  fstat <- function(r0, r1) (jp_ratio(r0, r1, tol) - 1) * d2 / d1
-  stat <- fstat(rss0, rss1)
+  # Statistics are compared as ratios of sums of squares: F = 0 is a ratio of
+  # 1, whose rounding error is not small against F. `rtol` bounds the relative
+  # error of a ratio: that of the search on cross products, about
+  # 100 eps (variation left by the base model, at most tol / 1e-10) / rss1,
+  # and, for responses far from zero, that of residuals with the rounding
+  # error of the responses.
+  zero <- jp_tiny(U, y, rel = 0)
+  low <- max(rss1, zero)
+  rtol <- min(max(1e-10, 1e12 * .Machine$double.eps * tol / low,
+                  2 * sqrt(zero / low)), 1e-6)
+  ratio <- function(r0, r1) {
+    r <- jp_ratio(r0, r1, tol)
+    ifelse(r <= 1 + rtol, 1, r)
+  }
+  stat <- ratio(rss0, rss1)
   ew <- drop(jp_apply_whiten(U, m0$resid))
+  mirror <- isTRUE(all.equal(as.vector(f1$S), as.vector(f2$S),
+                             tolerance = 1e-12))
   pstat <- jp_with_seed(seed, {
     E <- jp_permute_pair(ew, n_perm, permute)
     Ys <- m0$fitted + jp_unwhiten(U, E)
@@ -357,29 +385,30 @@ jp_compare_pair <- function(object, i1, i2, type, alpha, n_perm, seed,
                         engine = ctrl$engine)$sse[, K + 1L]
     r1 <- sep_fit(Ys[grp == 0, , drop = FALSE], f1$x, f1$S) +
       sep_fit(Ys[grp == 1, , drop = FALSE], f2$x, f2$S)
-    ps <- fstat(r0, r1)
+    ps <- ratio(r0, r1)
     if (permute == "nci") {
       # Swapping no pair gives the observed data and, with equal variances
-      # of the two groups, swapping every pair mirrors them: these ties are
-      # exact and must not depend on the rounding of the simulated data.
+      # of the two groups, swapping every pair mirrors them; swapping a pair
+      # of equal residuals changes nothing. These ties are exact and must not
+      # depend on the rounding of the residuals or of the simulated data.
       m <- length(f1$x)
-      tie <- colSums(E != ew) == 0
-      if (all(f1$S == f2$S)) {
-        tie <- tie | colSums(E != ew[c(m + seq_len(m), seq_len(m))]) == 0
+      tie <- colSums((E - ew)^2) <= zero
+      if (mirror) {
+        tie <- tie | colSums((E - ew[c(m + seq_len(m), seq_len(m))])^2) <= zero
       }
       ps[tie] <- stat
     }
     ps
   })
   pstat <- pstat[!is.na(pstat)]
-  p <- (sum(jp_reaches(pstat, stat)) + 1) / (length(pstat) + 1)
+  p <- (sum(jp_reaches(pstat, stat, rtol)) + 1) / (length(pstat) + 1)
   test <- data.frame(
     test = type, joinpoints = K, k_null = k0, k_group1 = f1$k_selected,
-    k_group2 = f2$k_selected, statistic = stat, df1 = d1, df2 = d2,
-    p_value = p, alpha = alpha
+    k_group2 = f2$k_selected, statistic = (stat - 1) * d2 / d1, df1 = d1,
+    df2 = d2, p_value = p, alpha = alpha
   )
   list(test = test,
-       null = list(model = m0, x = x, grp = grp))
+       null = list(model = m0, x = x, grp = grp, mirror = mirror))
 }
 
 # AAPC comparison of two independent groups over the same ranges. Equal AAPCs
