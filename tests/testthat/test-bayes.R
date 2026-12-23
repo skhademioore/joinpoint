@@ -108,6 +108,101 @@ test_that("the number of placements is limited", {
   expect_message(k <- jp_bayes_kmax(30, cons, s), "instead of the recommended")
   total <- 1 + cumsum(jp_node_counts(cons, 5)$models)
   expect_identical(k, max(which(total <= 500)))
+  # Only numbers of joinpoints that enter the sum count.
+  x <- 1:10
+  cons <- jp_constraints(x, jp_candidates(x, 0), 2, 2)
+  s <- list(kmin = 2, kmax = 2, max_placements = 6, control = jp_control(),
+            label = "A")
+  pl <- jp_placements(x, cons, 2, c(0, 0, 1))
+  expect_length(pl$k, 6)
+  expect_identical(jp_bayes_kmax(10, cons, s), 2L)
+  s$max_placements <- 5
+  expect_error(jp_bayes_kmax(10, cons, s), "6 placements")
+  s <- list(kmin = 0, kmax = 2, max_placements = 7, control = jp_control(),
+            prior = jp_prior(joinpoints = c(1, 0, 1)), label = "A")
+  expect_identical(jp_bayes_kmax(10, cons, s), 2L)
+  # Nothing is left when every number with prior weight is too large.
+  s <- list(kmin = 0, kmax = NULL, max_placements = 5, control = jp_control(),
+            prior = jp_prior(joinpoints = c(0, 1, 1)), label = "A")
+  expect_error(jp_bayes_kmax(10, cons, s), "max_placements")
+})
+
+test_that("predicted observations are independent of the coefficients", {
+  fake_stan()
+  d <- data.frame(x = -2:2, y = c(0, 1, 0, -1, 0), s = 1)
+  m <- jp_bayes(d, x, y, se = s, type = "other", log = FALSE,
+                known_variance = TRUE, kmax = 0, seed = 17,
+                prior = jp_prior(change = 1, trend = 2), iter_sampling = 5000)
+  new <- data.frame(x = c(0, 0, 0), s = 1)
+  p <- predict(m, new, interval = "prediction")
+  # Level: prior N(0, 20^2) and five observations with variance 1.
+  q <- qnorm(0.975) * sqrt(1 + 1 / (5 + 1 / 20^2))
+  expect_lt(max(abs(p$upper - q), abs(p$lower + q)), 0.1)
+  f <- m$fits[[1]]
+  rows <- seq_along(f$draws$k)
+  t <- jp_bayes_link(f, new$x, rows)
+  e <- jp_with_seed(jp_bayes_error_seed(17), jp_bayes_observe(
+    f, m$settings, t, rows, list(se = new$s))) - t
+  expect_lt(max(abs(cor(f$draws$coef[, 1:2], e))), 0.04)
+  # The seed of the fit still gives the same predictions.
+  expect_identical(predict(m, new, interval = "prediction"), p)
+})
+
+test_that("series without a residual variance are refused before sampling", {
+  fake_stan()
+  run <- function(y, x = seq_along(y), ..., kmax = 0, log = FALSE) {
+    jp_bayes(data.frame(x = x, y = y), x, y, type = "other", log = log,
+             kmax = kmax, seed = 1, prior = jp_prior(1, sigma = 1, ...))
+  }
+  expect_error(run(rep(1, 5), log = TRUE), "exactly on a trend with 0")
+  expect_error(run(rep(0, 5)), "exactly on a trend")
+  expect_error(run(exp(0.3 - 0.07 * 1:9), 1:9, log = TRUE), "exactly")
+  expect_error(run(1:8 / 3, 2000.1 + 1:8 / 10), "exactly")
+  hinge <- 2 + pmax(1:12 - 6, 0) / 7
+  expect_error(run(hinge, kmax = 1), "1 joinpoint \\(6\\)")
+  # Placements that are not compared do not matter.
+  expect_error(run(hinge), "sampler is called")
+  expect_error(run(hinge, kmax = 1, joinpoints = c(1, 0)), "sampler is called")
+  # Close to a line is not on it.
+  near <- 1:9 / 3 + 1e-9 * c(1, -1, 0, 1, -1, 0, 1, 0, -1)
+  expect_error(run(near), "sampler is called")
+  expect_error(run(exp(near), log = TRUE), "sampler is called")
+  d <- data.frame(x = 1:9, y = 1:9 / 3, s = 1)
+  expect_error(jp_bayes(d, x, y, type = "other", log = FALSE, kmax = 0,
+                        autocorrelation = "estimate"), "exactly")
+  expect_error(jp_bayes(d, x, y, se = s, type = "other", log = FALSE,
+                        kmax = 0, autocorrelation = 0.4), "exactly")
+  expect_s3_class(jp_bayes(d, x, y, se = s, type = "other", log = FALSE,
+                           kmax = 0, known_variance = TRUE), "jp_bayes")
+  # No residual degrees of freedom: a proper posterior.
+  expect_error(jp_bayes(d[c(1, 2, 5), ], x, y, type = "other", log = FALSE,
+                        kmin = 1, kmax = 1, control = jp_control(
+                          min_obs_end = 1, min_obs_between = 1)),
+               "sampler is called")
+})
+
+test_that("the sensitivity table does without AAPC ranges", {
+  fake_stan()
+  d <- data.frame(x = -2:2, y = c(0, 1, 0, -1, 0), s = 1)
+  m <- jp_bayes(d, x, y, se = s, type = "other", log = FALSE,
+                known_variance = TRUE, kmax = 0, seed = 17,
+                prior = jp_prior(change = 1, trend = 2),
+                control = jp_control(aapc_full = FALSE))
+  s <- jp_sensitivity(m, change = c(1, 2))
+  expect_equal(s$probability, c(1, 1))
+  expect_true(all(is.na(s[c("aapc", "aapc_lower", "aapc_upper")])))
+})
+
+test_that("figures show no trend with fewer than 100 draws", {
+  fake_stan()
+  d <- data.frame(x = -2:2, y = c(0, 1, 0, -1, 0), s = 1)
+  m <- jp_bayes(d, x, y, se = s, type = "other", log = FALSE,
+                known_variance = TRUE, kmax = 0, seed = 17,
+                iter_sampling = 20)
+  expect_true(all(is.na(predict(m)$fit)))
+  g <- ggplot2::autoplot(m)
+  expect_true(all(is.na(g$data[c("fit", "lower", "upper")])))
+  expect_no_error(suppressWarnings(ggplot2::ggplotGrob(g)))
 })
 
 test_that("a backend that cannot be used is explained", {

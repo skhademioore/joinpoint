@@ -214,6 +214,28 @@ jp_stan_normal <- function(Bw, yw, pl, kmax, sigma, known) {
        known_scale = as.integer(known), prior_sigma = sigma)
 }
 
+# Number of the first placement that reproduces the response exactly although
+# it leaves residual degrees of freedom, or NULL. The marginal density of the
+# response grows like sigma^-(n - rank) there as the residual scale goes to 0,
+# where the prior of the scale is positive, so the posterior has no finite
+# integral, whatever the weights or the autocorrelation. A fit is exact when
+# its residuals are within the rounding error of the response (relative to the
+# measured value, so at least one unit on the log scale) and of x; any larger
+# residual gives a proper posterior.
+jp_bayes_exact <- function(B, x, y, pl, log) {
+  size <- max(abs(y), if (log) 1,
+              max(abs(x)) * max(abs(diff(y) / diff(x))))
+  tol <- 100 * length(y) * (.Machine$double.eps * size)^2
+  y <- y - mean(y)
+  for (m in seq_along(pl$k)) {
+    f <- stats::.lm.fit(B[, jp_bayes_cols(pl, m), drop = FALSE], y, tol = 1e-9)
+    if (f$rank < length(y) && sum(f$residuals^2) <= tol) {
+      return(m)
+    }
+  }
+  NULL
+}
+
 # Draws of the scaled coefficients of the normal model given placement and
 # scale: independent along the eigenvectors of the cross products.
 jp_coef_normal <- function(Bw, yw, pl, m, sigma, P) {
@@ -371,10 +393,11 @@ jp_coef_counts <- function(map, pl, m, z) {
   out
 }
 
-# Largest number of joinpoints of a series, and the number of its placements.
+# Largest number of joinpoints of a series. Only the placements that enter the
+# sum count against `max_placements`: those of the numbers from `kmin` with a
+# positive prior weight.
 jp_bayes_kmax <- function(n, cons, s) {
   most <- length(cons$first_ok)
-  count <- function(k) if (k > 0) 1 + cumsum(jp_node_counts(cons, k)$models) else 1
   rec <- jp_recommended_kmax(n)
   want <- s$kmax %||% max(rec, s$kmin)
   possible <- function(k) k == 0 || jp_node_counts(cons, k)$models[k] > 0
@@ -391,10 +414,15 @@ jp_bayes_kmax <- function(n, cons, s) {
               " joinpoints; at most ", top, " are used.", call. = FALSE)
     }
   }
-  total <- if (top > 0) c(1, count(top)) else 1
+  use <- 0:top >= s$kmin
+  if (is.numeric(s$prior$joinpoints)) {
+    # Weights that are missing are reported by jp_prior_number().
+    use <- use & !(s$prior$joinpoints[0:top + 1L] %in% 0)
+  }
+  total <- cumsum(c(1, if (top > 0) jp_node_counts(cons, top)$models) * use)
   if (total[top + 1L] > s$max_placements) {
     fit <- max(which(total <= s$max_placements)) - 1L
-    if (!is.null(s$kmax) || fit < s$kmin) {
+    if (!is.null(s$kmax) || fit < s$kmin || total[fit + 1L] == 0) {
       stop(format(total[top + 1L], big.mark = ","), " placements of up to ",
            top, " joinpoints exceed `max_placements` (",
            format(s$max_placements, big.mark = ",", scientific = FALSE),
@@ -454,6 +482,15 @@ jp_bayes_series <- function(d, s) {
                           c("z", if (s$family == "negbin") "cv", shared), opt)
   } else {
     center <- mean(y)
+    if (!known && !is.null(m <- jp_bayes_exact(Bs, x, y, pl, s$log))) {
+      stop("The response lies exactly on a trend with ", pl$k[m],
+           if (pl$k[m] == 1L) " joinpoint" else " joinpoints", if (pl$k[m]) {
+             paste0(" (", toString(format(cand[pl$at[m, seq_len(pl$k[m])]],
+                                          trim = TRUE)), ")")
+           }, ", so the residual variance cannot be estimated: its posterior ",
+           "distribution does not exist. Give standard errors with ",
+           "`known_variance = TRUE`, or use joinpoint().", call. = FALSE)
+    }
     v <- d$v[inc]
     # The residual scale refers to an observation of average precision.
     if (!known && !all(is.na(v))) v <- v / exp(mean(base::log(v)))
@@ -663,7 +700,9 @@ jp_bayes_response <- function(f, s) {
 #'   errors can follow a first order autoregression with a given or an
 #'   estimated correlation (uniform prior between 0 and 1, in elapsed time).
 #'   Joinpoints and autocorrelation can explain the same pattern; a short
-#'   series cannot tell them apart.
+#'   series cannot tell them apart. A series that lies exactly on one of the
+#'   trends compared, such as a constant series, has no residual variance to
+#'   estimate and is refused, unless the standard errors are known.
 #' * `family = "poisson"`, `"binomial"`: `count` with `population` as
 #'   exposure or number of trials.
 #' * `family = "negbin"`: counts with more variation than Poisson, with the
@@ -722,7 +761,8 @@ jp_bayes_response <- function(f, s) {
 #' @param seed Random number seed, for reproducible results with the same
 #'   backend and version. `NULL` draws one.
 #' @param adapt_delta Target acceptance rate of the sampler.
-#' @param max_placements Largest number of placements to sum over: by default
+#' @param max_placements Largest number of placements to sum over, those of
+#'   all numbers of joinpoints with a positive prior probability: by default
 #'   20,000 for normal errors, 5,000 for counts and with estimated
 #'   autocorrelation.
 #' @param cache_dir Folder in which the compiled program is kept for later
@@ -1027,7 +1067,7 @@ jp_sensitivity <- function(object, change = NULL, joinpoints = NULL) {
           s$prior <- object$settings$prior
           r
         }
-        rg <- jp_bayes_ranges(f, s$control)[1L]
+        rg <- utils::head(jp_bayes_ranges(f, s$control), 1L)
         a <- if (length(rg)) {
           jp_bayes_aapc(one, s, rg, NULL)
         } else {

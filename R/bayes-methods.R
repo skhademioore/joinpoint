@@ -54,6 +54,23 @@ jp_bayes_summary <- function(v, alpha, pct = FALSE, type = 7) {
              prob_increase = up)
 }
 
+# Posterior median and limits (rows) of each column of draws, for figures and
+# predictions; missing with fewer than 100 draws or with missing draws.
+jp_bayes_band <- function(v, level) {
+  a <- (1 - level) / 2
+  apply(v, 2L, function(z) {
+    if (length(z) < 100L || anyNA(z)) return(rep(NA_real_, 3L))
+    stats::quantile(z, c(0.5, a, 1 - a), names = FALSE)
+  })
+}
+
+# Seed of the random errors of predicted observations. The seed of the fit
+# itself has drawn the coefficients: with the same stream the errors would
+# repeat their random numbers.
+jp_bayes_error_seed <- function(seed) {
+  jp_with_seed(seed, sample.int(.Machine$integer.max, 1L))
+}
+
 jp_bayes_model_cols <- function(f, k) {
   if (is.null(k)) {
     return(data.frame(model = "average", probability = 1,
@@ -380,7 +397,7 @@ jp_bayes_rows <- function(f, model) {
 #' @param row.names,optional Ignored.
 #' @param ... Not used.
 #' @return A data frame with the by-variables, `x`, `fit` (posterior median),
-#'   `lower` and `upper`; for `as.data.frame()` the observed values and the
+#'   `lower` and `upper`, missing with fewer than 100 draws; for `as.data.frame()` the observed values and the
 #'   trend of every observation.
 #' @export
 #' @examples
@@ -440,15 +457,12 @@ predict.jp_bayes <- function(object, newdata = NULL,
         list(se = if (use_se) newdata[[s$se]][rows],
              population = if (use_pop) newdata[[s$population]][rows])
       }
-      v <- jp_with_seed(s$sampler$seed, jp_bayes_observe(f, s, v, dr, new))
+      v <- jp_with_seed(jp_bayes_error_seed(s$sampler$seed),
+                        jp_bayes_observe(f, s, v, dr, new))
     } else if (scale == "response") {
       v <- jp_bayes_response(v, s)
     }
-    a <- (1 - level) / 2
-    q <- apply(v, 2L, function(z) {
-      if (length(z) < 100L || anyNA(z)) return(rep(NA_real_, 3L))
-      stats::quantile(z, c(0.5, a, 1 - a), names = FALSE)
-    })
+    q <- jp_bayes_band(v, level)
     key <- object$cohorts[rep(g, length(at)), , drop = FALSE]
     rownames(key) <- NULL
     cbind(key, data.frame(x = at, fit = q[1L, ], lower = q[2L, ],
@@ -537,7 +551,8 @@ fitted.jp_bayes <- function(object, model = "average", ...) {
 #'   `"number"`: prior and posterior probabilities of the number of
 #'   joinpoints; `"yearly"`: the yearly percent change with its band.
 #' @param model `"average"` over the number of joinpoints, `"final"` or a
-#'   number, for the trend and the yearly change.
+#'   number, for the trend and the yearly change. A number with fewer than 100
+#'   draws has no trend line and no band.
 #' @param level Probability of the bands.
 #' @param log_y Logarithmic y axis for the trend.
 #' @param ncol Number of columns of panels for several series.
@@ -582,8 +597,7 @@ autoplot.jp_bayes <- function(object,
       xs <- sort(unique(c(f$basis$cand, seq(f$x[1L], f$x[f$n],
                                             length.out = 100L))))
       v <- jp_bayes_response(jp_bayes_link(f, xs, jp_bayes_rows(f, model)), s)
-      q <- apply(v, 2L, stats::quantile, c(0.5, (1 - level) / 2,
-                                           (1 + level) / 2), names = FALSE)
+      q <- jp_bayes_band(v, level)
       data.frame(x = xs, fit = q[1L, ], lower = q[2L, ], upper = q[3L, ])
     })
     new <- label(new)
