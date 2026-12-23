@@ -662,3 +662,103 @@ test_that("AAPCs of likelihood fits use either variance", {
                  100 * expm1(mu + c(-1, 1) * qnorm(.975) * se[i]))
   }
 })
+
+test_that("the resampled residuals end where each support rule says", {
+  ends <- function(z, rule) joinpoint:::jp_eq_ends(sort(z), rule)
+  # Quartiles 2 and 6, IQR 4.
+  z <- c(3, 0, 5, 1, 8, 3, 7)
+  expect_equal(unname(quantile(z, c(.25, .75))), c(2, 6))
+  expect_equal(ends(z, "kim2022"), c(2 - 6, 6 + 6))
+  expect_equal(ends(z, "kim2017"), c(0, 8) + c(-1, 1) * log(3 + log(7)) * 4)
+  # An outlier on one side only moves the end point of that side.
+  z[z == 8] <- 100
+  expect_equal(ends(z, "kim2022"), c(-4, 100 + 2 / 7 * 4))
+  expect_equal(ends(-z, "kim2022"), -rev(ends(z, "kim2022")))
+  # A residual exactly on its end point counts as beyond it.
+  expect_equal(ends(c(-4, 1, 3, 3, 5, 7, 8), "kim2022")[1], -4 - 2 / 7 * 4)
+})
+
+test_that("the support is finite and covers the residuals in edge cases", {
+  cases <- list(
+    zero = rep(0, 6), ties = c(0, 0, 0, 1, 1), iqr0 = c(-5, rep(0, 9), 3),
+    two = c(-1, 1), three = c(-1, 0, 1), tiny = c(-1, 2, -1) * 1e-300
+  )
+  for (z in cases) {
+    for (rule in c("kim2017", "kim2022")) {
+      e <- joinpoint:::jp_eq_ends(sort(z), rule)
+      expect_true(all(is.finite(e)))
+      expect_true(e[1] <= min(z) && e[2] >= max(z))
+      set.seed(1)
+      expect_true(all(is.finite(joinpoint:::jp_eq_residuals(z, 20, rule))))
+    }
+  }
+})
+
+test_that("the resampled residuals average zero under an asymmetric support", {
+  z <- c(-1, -.8, -.5, -.3, -.1, 0, .2, .4, 1.1, 9)
+  for (rule in c("kim2017", "kim2022")) {
+    set.seed(1)
+    e <- joinpoint:::jp_eq_residuals(z, 20000, rule)
+    expect_lt(abs(mean(e)), 4 * stats::sd(e) / sqrt(length(e)))
+    ends <- joinpoint:::jp_eq_ends(z, rule)
+    expect_lte(diff(range(e)), diff(ends) * (1 + 1e-12))
+  }
+})
+
+test_that("the rule of Kim et al. (2017) gives the intervals of version 0.1.0", {
+  # Computed with joinpoint 0.1.0, same data and default seeds.
+  tb <- subset(us_mortality, cause == "Tuberculosis")
+  f <- joinpoint(tb, year, rate, kmax = 3,
+                 control = jp_control(eq_support = "kim2017"))
+  expect_equal(apc(f)$lower, c(-3.9155496, -22.649226, -9.4666544, -5.3747585),
+               tolerance = 1e-6)
+  expect_equal(apc(f)$upper, c(-3.504438, -11.77432, -8.4095757, -3.3624933),
+               tolerance = 1e-6)
+  expect_equal(c(aapc(f)$lower, aapc(f)$upper), c(-6.2414974, -6.031732),
+               tolerance = 1e-6)
+})
+
+test_that("the support rule is validated, recorded and assumed for old fits", {
+  expect_equal(jp_control()$eq_support, "kim2017")
+  expect_error(jp_control(eq_support = "iqr"), "should be one of")
+  d <- data.frame(x = 1:15, y = 50 - 1:15 + sin(5 * (1:15)))
+  fit <- function(ctl) joinpoint(d, x, y, kmax = 1, control = ctl)
+  f <- fit(jp_control(n_resample = 99, eq_support = "kim2022"))
+  expect_output(print(f), "empirical (kim2022 support)", fixed = TRUE)
+  dir <- tempfile()
+  on.exit(unlink(dir, recursive = TRUE))
+  value <- function(f) {
+    s <- utils::read.csv(grep("Run.Summary", jp_export(f, dir), value = TRUE))
+    s$value[s$setting == "eq_support"]
+  }
+  expect_equal(value(f), "kim2022")
+  # Settings and fits saved by version 0.1.0 have no support rule; that
+  # version used the one of Kim et al. (2017).
+  ctl <- jp_control(n_resample = 99)
+  ctl$eq_support <- NULL
+  g <- fit(ctl)
+  h <- fit(jp_control(n_resample = 99, eq_support = "kim2017"))
+  expect_equal(apc(g), apc(h))
+  g$settings$control$eq_support <- NULL
+  expect_output(print(g), "kim2017 support", fixed = TRUE)
+  expect_equal(value(g), "kim2017")
+  expect_equal(aapc(g, ranges = list(c(3, 12))), aapc(h, ranges = list(c(3, 12))))
+})
+
+test_that("each support rule keeps weighted and correlated trends unbiased", {
+  x <- 1:12
+  s <- rep(c(1, 8), each = 6)
+  z <- qr.resid(qr(cbind(1, x) / s), c(9, rep(1, 11)))
+  d <- data.frame(x, s, y = s * z)
+  for (rule in c("kim2017", "kim2022")) {
+    ctl <- jp_control(eq_support = rule)
+    sl <- function(...) {
+      f <- joinpoint(d, x, y, type = "other", log = FALSE, kmax = 0,
+                     control = ctl, ...)
+      drop(one(f)$models[[1]]$eq$slopes) - apc(f)$estimate
+    }
+    for (b in list(sl(se = s), sl(autocorrelation = .5))) {
+      expect_lt(abs(mean(b)), 4 * stats::sd(b) / sqrt(length(b)))
+    }
+  }
+})

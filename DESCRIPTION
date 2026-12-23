@@ -15,7 +15,8 @@ Description: Fits joinpoint (segmented line) regression models for trend
     dependent selection, the sequential permutation test or a Monte Carlo
     likelihood ratio test. Provides annual percent change (APC) and average
     annual percent change (AAPC) estimates with parametric and empirical
-    quantile confidence intervals (Kim et al. (2017) <doi:10.1002/sim.7344>),
+    quantile confidence intervals (Kim et al. (2017) <doi:10.1002/sim.7344>;
+    Kim et al. (2022) <doi:10.1002/sim.9407>),
     heteroscedastic and autocorrelated error options, Poisson and logistic
     joinpoint models (Czajkowski et al. (2008) <doi:10.1002/sim.3017>),
     covariate adjustment, continuous joinpoints (Hudson (1966)

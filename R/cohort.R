@@ -330,7 +330,8 @@ jp_fit_cohort <- function(d, spec, cohort_index = 1L) {
     if (m$k %in% eq_for && jp_resid_df(m) > 0) {
       eq <- jp_with_seed(eq_seed, jp_eq_resample(x, S, m, cand, cons,
                                                  ctrl$n_resample, extra,
-                                                 ctrl$engine))
+                                                 ctrl$engine,
+                                                 jp_eq_support(ctrl)))
     }
     method_i <- if (is.null(eq)) "parametric" else "empirical"
     m$ci_method <- method_i

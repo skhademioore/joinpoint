@@ -120,6 +120,55 @@
 #'   changes, where it often consists of a single year. The estimates do not
 #'   depend on this choice, nor do empirical intervals and continuous
 #'   joinpoints.
+#' @param eq_support How far the resampled residuals of the empirical quantile
+#'   method can go beyond the observed ones: the rule of Kim et al. (2017),
+#'   `"kim2017"`, or that of Kim et al. (2022), `"kim2022"`, which gives
+#'   narrower intervals. The default is `"kim2017"`. See Details.
+#' @details
+#' The empirical quantile method draws residuals from the empirical
+#' distribution of the `n` observed ones, interpolated linearly between them
+#' and up to an end point on each side. With `Q1` and `Q3` the quartiles of
+#' the residuals and `IQR = Q3 - Q1`, `eq_support` sets the end points:
+#'
+#' * `"kim2017"`: the smallest residual minus and the largest plus
+#'   `log(3 + log(n)) IQR`.
+#' * `"kim2022"`: `Q1 - 1.5 IQR` and `Q3 + 1.5 IQR`. When the smallest or
+#'   largest residual is already at or beyond its end point, that end point is
+#'   `(2 / n) IQR` beyond the residual instead, so that an outlying residual
+#'   is not extended much further.
+#'
+#' The further the end points, the wider the intervals. With few observations
+#' the intervals can cover the true value less often than 95%. Coverage (%) of
+#' the 95% intervals of APCs and AAPCs in simulations with normal errors and
+#' constant variance, lowest and highest over all segments, the full and the
+#' most recent range, and a small and a large change of slope (0.5 and 2
+#' error standard deviations per time point):
+#'
+#' | Observations | Joinpoints | `"kim2017"` | `"kim2022"` |
+#' |---|---|---|---|
+#' | 12 | 0 | 97 | 94 |
+#' | 12 | 1 | 94 to 96 | 90 to 93 |
+#' | 12 | 2 | 90 to 95 | 84 to 90 |
+#' | 20 | 0 | 97 | 95 |
+#' | 20 | 1 | 97 to 98 | 94 to 95 |
+#' | 20 | 2 | 94 to 99 | 89 to 97 |
+#' | 40 | 0 | 97 | 95 |
+#' | 40 | 1 | 96 to 97 | 94 to 95 |
+#' | 40 | 2 | 96 to 97 | 92 to 94 |
+#'
+#' The correct number of joinpoints was fitted, with 4000 series per setting
+#' (standard error 0.3 to 0.6 points). When the number is selected from the
+#' data and the changes are small, coverage can be much lower with either rule.
+#' The coverage of `"kim2022"` in these simulations is lower than that
+#' reported by Kim et al. (2022).
+#'
+#' The draws are centered at the mean of the distribution they come from. The
+#' papers do not describe this step. It changes nothing in the slopes,
+#' percent changes and joinpoints of a fit with constant variance, where an
+#' offset common to all residuals only moves the intercept (and the band of
+#' the fitted curve). With weights or correlated errors the
+#' standardized residuals need not average zero, and without centering the
+#' resampled trends would be shifted.
 #' @return A list of class `jp_control`.
 #' @references Besag J, Clifford P (1991). Sequential Monte Carlo p-values.
 #'   Biometrika 78:301-304.
@@ -131,6 +180,10 @@
 #'   Kim HJ, Luo J, Chen HS, et al. (2017). Improved confidence interval for
 #'   average annual percent change in trend analysis. Statistics in Medicine
 #'   36:3059-3074. \doi{10.1002/sim.7344}
+#'
+#'   Kim HJ, Chen HS, Byrne J, Wheeler B, Feuer EJ (2022). Twenty years since
+#'   Joinpoint 1.0: two major enhancements, their justification, and impact.
+#'   Statistics in Medicine 41:3102-3130.
 #'
 #'   Muggeo VMR (2010). Comment on 'Estimating average annual per cent change
 #'   in trend analysis' by Clegg et al. Statistics in Medicine 29:1958-1960.
@@ -153,13 +206,15 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
                        tau_interval = c("lerman", "literal"),
                        time_budget = 60, engine = c("compiled", "R"),
                        aapc_variance = c("first-last", "nci"),
-                       tau_limits = c("between", "nci")) {
+                       tau_limits = c("between", "nci"),
+                       eq_support = c("kim2017", "kim2022")) {
   seed_mode <- match.arg(seed_mode)
   engine <- match.arg(engine)
   infeasible <- match.arg(infeasible)
   tau_interval <- match.arg(tau_interval)
   aapc_variance <- match.arg(aapc_variance)
   tau_limits <- match.arg(tau_limits)
+  eq_support <- match.arg(eq_support)
   whole <- function(v, lo, hi) {
     length(v) == 1L && is.finite(v) && v == round(v) && v >= lo && v <= hi
   }
@@ -200,7 +255,7 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
     "alpha_apc", "alpha_aapc", "alpha_joinpoint", "alpha_jump", "aapc_full",
     "aapc_last", "aapc_ranges", "madwd", "dds_cutoffs", "infeasible",
     "tau_interval", "time_budget", "engine", "aapc_variance",
-    "tau_limits"
+    "tau_limits", "eq_support"
   )], class = "jp_control")
 }
 
@@ -303,7 +358,8 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
 #'   [jp_control()]); otherwise the intervals can miss it. The interval
 #'   of an AAPC over several segments allows for the estimated joinpoints in
 #'   every fit (see `aapc_variance` in [jp_control()]). Empirical
-#'   quantile intervals re-estimate the joinpoints in every resample. All
+#'   quantile intervals re-estimate the joinpoints in every resample; see
+#'   `eq_support` in [jp_control()] for the resampled residuals. All
 #'   intervals condition on the selected number of joinpoints.
 #' @param covariates Optional one-sided formula of covariates adjusted for in
 #'   every segment, for example `~ factor(month)` for seasonality. The
@@ -436,6 +492,10 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
 #' Kim HJ, Luo J, Chen HS, et al. (2017). Improved confidence interval for
 #' average annual percent change in trend analysis. Statistics in Medicine
 #' 36:3059-3074.
+#'
+#' Kim HJ, Chen HS, Byrne J, Wheeler B, Feuer EJ (2022). Twenty years since
+#' Joinpoint 1.0: two major enhancements, their justification, and impact.
+#' Statistics in Medicine 41:3102-3130.
 #'
 #' Kim HJ, Chen HS, Midthune D, et al. (2023). Data-driven choice of a model
 #' selection method in joinpoint regression. Journal of Applied Statistics
@@ -627,6 +687,7 @@ joinpoint <- function(data, x, y = NULL, by = NULL, se = NULL, count = NULL,
   if (!inherits(control, "jp_control")) {
     stop("`control` must be created by jp_control().", call. = FALSE)
   }
+  control$eq_support <- jp_eq_support(control)
   flag <- function(v) isTRUE(v) || isFALSE(v)
   if (!flag(log) || !flag(continuous) || !flag(overdispersion)) {
     stop("`log`, `continuous` and `overdispersion` must be TRUE or FALSE.",

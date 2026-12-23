@@ -193,6 +193,13 @@
   `jp_settings()` shows the roles and settings.
 * `age_adjust()` keeps the names of the time and by-variables when they are
   not valid R names.
+* `jp_control(eq_support = )` chooses how far the resampled residuals of the
+  empirical quantile method extend beyond the observed ones: `"kim2017"`
+  (Kim et al. 2017, the default and the rule of version 0.1.0) or `"kim2022"`
+  (Kim et al. 2022), whose intervals are narrower and cover less often in
+  short series. The help page gives the coverage of both. The rule is shown by
+  `print()`, in reports and in the run summary of `jp_export()`. Settings and
+  fits saved by version 0.1.0 are read as `"kim2017"`.
 
 # joinpoint 0.1.0
 

@@ -143,7 +143,8 @@ change between two observations needs candidates there (\code{n_grid} in
 \code{\link[=jp_control]{jp_control()}}); otherwise the intervals can miss it. The interval
 of an AAPC over several segments allows for the estimated joinpoints in
 every fit (see \code{aapc_variance} in \code{\link[=jp_control]{jp_control()}}). Empirical
-quantile intervals re-estimate the joinpoints in every resample. All
+quantile intervals re-estimate the joinpoints in every resample; see
+\code{eq_support} in \code{\link[=jp_control]{jp_control()}} for the resampled residuals. All
 intervals condition on the selected number of joinpoints.}
 
 \item{covariates}{Optional one-sided formula of covariates adjusted for in
@@ -307,6 +308,10 @@ average annual percent change in trend analysis. Statistics in Medicine
 Kim HJ, Luo J, Chen HS, et al. (2017). Improved confidence interval for
 average annual percent change in trend analysis. Statistics in Medicine
 36:3059-3074.
+
+Kim HJ, Chen HS, Byrne J, Wheeler B, Feuer EJ (2022). Twenty years since
+Joinpoint 1.0: two major enhancements, their justification, and impact.
+Statistics in Medicine 41:3102-3130.
 
 Kim HJ, Chen HS, Midthune D, et al. (2023). Data-driven choice of a model
 selection method in joinpoint regression. Journal of Applied Statistics

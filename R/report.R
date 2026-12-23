@@ -634,7 +634,10 @@ jp_report_source <- function(object, rds, title, author, model, plots,
   )
   plural <- function(k) paste0(paste(sort(unique(k)), collapse = ", "),
                                " joinpoint", if (all(k == 1)) "" else "s")
-  ci_txt <- paste(ifelse(cim == "empirical", "empirical quantile",
+  eq_txt <- switch(jp_eq_support(ctl), kim2017 = "Kim et al. 2017",
+                   kim2022 = "Kim et al. 2022")
+  ci_txt <- paste(ifelse(cim == "empirical",
+                         paste0("empirical quantile (", eq_txt, ")"),
                          "parametric"), collapse = " and ")
   txt <- paste0(
     "The trend of ", jp_md_escape(jp_title(s$y %||% "the response")),

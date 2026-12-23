@@ -167,26 +167,46 @@ jp_tiny <- function(U, y, x = NULL, extra = NULL, rel = 1e-10) {
       .Machine$double.xmin)
 }
 
+# End points z_0 and z_(n+1) of the distribution of the resampled residuals,
+# from the ordered residuals `zs` (see `eq_support` in jp_control()):
+# - "kim2017" (Kim et al. 2017): z_(1) - D and z_(n) + D with
+#   D = ln(3 + ln n) * IQR;
+# - "kim2022" (Kim et al. 2022, p. 3111): Q1 - 1.5 IQR and Q3 + 1.5 IQR, but
+#   (2 / n) * IQR beyond a residual that lies at or beyond its end point.
+jp_eq_ends <- function(zs, support) {
+  n <- length(zs)
+  q <- stats::quantile(zs, c(0.25, 0.75), names = FALSE)
+  iqr <- q[2L] - q[1L]
+  if (support == "kim2017") {
+    return(c(zs[1L], zs[n]) + c(-1, 1) * log(3 + log(n)) * iqr)
+  }
+  ends <- q + c(-1, 1) * 1.5 * iqr
+  c(if (zs[1L] <= ends[1L]) zs[1L] - 2 / n * iqr else ends[1L],
+    if (zs[n] >= ends[2L]) zs[n] + 2 / n * iqr else ends[2L])
+}
+
 # Resampled residuals for the empirical quantile method (Kim et al. 2017,
-# method 2): the inverse of the empirical distribution function of the
-# residuals, linearly interpolated between the plotting positions i/(n + 1),
-# is applied to uniform random numbers. The support is extended by
-# z_0 = z_(1) - D and z_(n+1) = z_(n) + D with D = ln(3 + ln n) * IQR(z).
+# method 2; Kim et al. 2022, equation 4): the inverse of the empirical
+# distribution function of the residuals, linearly interpolated between the
+# plotting positions i/(n + 1), is applied to uniform random numbers. The
+# support ends at z_0 and z_(n+1) of jp_eq_ends().
 # The draws are centered at the mean of this distribution,
-# (sum(z) + (z_(1) + z_(n)) / 2) / (n + 1): with weights or correlated
-# errors the whitened residuals need not average zero, and an offset would
-# shift the resampled trends once unwhitened.
-jp_eq_residuals <- function(z, B) {
+# (sum(z) + (z_0 + z_(n+1)) / 2) / (n + 1), which the papers do not do. An
+# offset common to all draws moves only the intercept of an unweighted fit,
+# and with it the band of the fitted curve; with weights or correlated errors
+# it is no longer constant once unwhitened and would shift the resampled
+# trends.
+jp_eq_residuals <- function(z, B, support) {
   n <- length(z)
   zs <- sort(z)
-  D <- log(3 + log(n)) * stats::IQR(z)
-  ext <- c(zs[1L] - D, zs, zs[n] + D)
+  ends <- jp_eq_ends(zs, support)
+  ext <- c(ends[1L], zs, ends[2L])
   u <- matrix(stats::runif(n * B), n, B)
   i <- floor(u * (n + 1))
   up <- (u - i / (n + 1)) * (n + 1)
   lo <- ext[i + 1L]
   hi <- ext[i + 2L]
-  centre <- (sum(zs) + (zs[1L] + zs[n]) / 2) / (n + 1)
+  centre <- (sum(zs) + sum(ends) / 2) / (n + 1)
   matrix(lo + (hi - lo) * up, n, B) - centre
 }
 
@@ -221,11 +241,11 @@ jp_refit_many <- function(x, Y, S, taus, k, extra = NULL) {
 
 # Empirical quantile resampling for a fitted model.
 jp_eq_resample <- function(x, S, model, cand, cons, n_res, extra = NULL,
-                           engine = "compiled") {
+                           engine = "compiled", support) {
   U <- jp_whiten_mat(S)
   k <- model$k
   ew <- drop(jp_apply_whiten(U, model$resid))
-  E <- jp_eq_residuals(ew, n_res)
+  E <- jp_eq_residuals(ew, n_res, support)
   Ystar <- model$fitted + jp_unwhiten(U, E)
   if (k > 0) {
     g <- jp_grid_batch(x, Ystar, S, cand, cons, k, extra, engine = engine)
@@ -285,4 +305,10 @@ jp_slope_tol <- function(model, x = NULL, segment = NULL) {
   vapply(segment, function(j) {
     bound(x >= b[j] & x <= b[j + 1L])
   }, numeric(1))
+}
+
+# Support rule of a set of control settings. Settings saved by version 0.1.0
+# do not have one; that version used the rule of Kim et al. (2017).
+jp_eq_support <- function(ctrl) {
+  ctrl$eq_support %||% "kim2017"
 }

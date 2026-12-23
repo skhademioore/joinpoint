@@ -549,7 +549,9 @@ print.joinpoint <- function(x, digits = 3, ...) {
     poisson = "Poisson regression, log link",
     binomial = "binomial regression, logit link"), ")\n", sep = "")
   cat("Model selection: ", toupper(s$method), "; confidence intervals: ",
-      s$ci_method, "\n", sep = "")
+      s$ci_method, if (s$ci_method == "empirical") {
+        paste0(" (", jp_eq_support(s$control), " support)")
+      }, "\n", sep = "")
   for (g in seq_along(x$fits)) {
     f <- x$fits[[g]]
     cat("\nCohort: ", jp_cohort_label(x, g), "\n", sep = "")

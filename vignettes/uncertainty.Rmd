@@ -84,13 +84,15 @@ cmp
 ```
 
 Every empirical interval is wider here. For the short 1936 to 1950 segment
-it is more than three times as wide and strongly asymmetric: if the two
-joinpoints move closer together the segment becomes much steeper, and the
-parametric interval ignores this. Part of the extra width is by design: the
+it is `r round(max(cmp$width_ratio), 1)` times as wide and strongly
+asymmetric: if the two joinpoints move closer together the segment becomes
+much steeper, and the parametric interval ignores this. Part of the extra width is by design: the
 resampled residuals are drawn from a smoothed version of their empirical
-distribution whose tails extend beyond the observed residuals. The fitted
-curve band and the joinpoint intervals show the same uncertainty on the
-data scale:
+distribution whose tails extend beyond the observed residuals. How far they
+extend is set by `eq_support` in `jp_control()`, whose help page compares the
+coverage of the two rules: with few observations both can cover less often
+than 95%. The fitted curve band and the joinpoint intervals show the
+same uncertainty on the data scale:
 
 ```{r, fig.alt = "Influenza and pneumonia death rate by year on a logarithmic axis with the fitted joinpoint model, the 95% empirical quantile band of the fitted curve and the confidence intervals of the joinpoint locations."}
 autoplot(fit_eq, joinpoint_ci = TRUE, log_y = TRUE)

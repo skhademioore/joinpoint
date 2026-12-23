@@ -49,6 +49,7 @@ jp_export <- function(object, dir, prefix = "joinpoint",
   dir.create(dir, showWarnings = FALSE, recursive = TRUE)
   ms <- model_selection(object)
   s <- object$settings
+  s$control$eq_support <- jp_eq_support(s$control)
   flat <- c(list(by = object$by), s[setdiff(names(s), c("control", "vcov"))],
             s$control,
             list(package_version = as.character(utils::packageVersion("joinpoint"))))
