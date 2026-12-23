@@ -540,6 +540,162 @@ test_that("too few time points for the permutation within them are reported", {
                                n_perm = 99, permute = "nci"))
 })
 
+test_that("parallel and identical series give p = 1 on every scale", {
+  y <- c(3, 5, 10, 13, 6, 16, 4, 17)
+  for (engine in c("compiled", "R")) {
+    for (scale in c(1, .1, 1e-9, 1e7)) {
+      fit <- function(shift) {
+        L(data.frame(x = 1:8, g = rep(1:2, each = 8),
+                     y = c(y, y + shift) * scale), by = "g", kmax = 1,
+          control = jp_control(engine = engine))
+      }
+      p <- jp_compare(fit(3), n_perm = 199)
+      expect_identical(c(p$statistic, p$p_value), c(0, 1))
+      p <- jp_compare(fit(0), "coincidence", n_perm = 199)
+      expect_identical(c(p$statistic, p$p_value), c(0, 1))
+    }
+  }
+})
+
+test_that("pairs of equal residuals are ties whatever the scale", {
+  # The series are 3.3 apart but for the last three points, so most swaps
+  # change nothing.
+  y <- c(3, 5, 10, 13, 6, 16, 4, 17)
+  p <- vapply(c(1, .1, 1e-9, 3.7), function(scale) {
+    d <- data.frame(x = 1:8, g = rep(1:2, each = 8),
+                    y = c(y, y + 3.3 + c(0, 0, 0, 0, 0, .7, -1.4, .7)) * scale)
+    vapply(c("compiled", "R"), function(engine) {
+      jp_compare(L(d, by = "g", kmax = 0,
+                   control = jp_control(engine = engine)),
+                 n_perm = 499)$p_value
+    }, numeric(1))
+  }, numeric(2))
+  expect_equal(diff(range(p)), 0)
+})
+
+test_that("a diagonal covariance matrix is compared like standard errors", {
+  d <- data.frame(x = 1:6, g = rep(1:2, each = 6), s = 4,
+                  y = c(3, 1, 4, 1, 5, 9, 2, 7, 1, 8, 2, 8))
+  for (known in c(TRUE, FALSE)) {
+    fit <- function(...) L(d, by = "g", kmax = 0, known_variance = known, ...)
+    v <- jp_compare(fit(vcov = 16 * diag(12)), n_perm = 99)
+    s <- jp_compare(fit(se = "s"), n_perm = 99)
+    expect_equal(v$statistic, s$statistic)
+    expect_equal(v$p_value, s$p_value)
+  }
+  # Correlation within or between the groups.
+  for (at in list(c(1, 2), c(1, 7))) {
+    V <- 16 * diag(12)
+    V[at[1], at[2]] <- V[at[2], at[1]] <- 4
+    expect_error(jp_compare(L(d, by = "g", kmax = 0, vcov = V), n_perm = 9),
+                 "uncorrelated")
+  }
+})
+
+test_that("the smallest p value allows for different variances", {
+  d <- data.frame(x = 1:5, g = rep(1:2, each = 5), s = c(rep(1, 5), 2:6),
+                  y = c(2, 4, 6, 8, 10, 11, 9, 7, 5, 3))
+  f <- L(d, by = "g", se = "s", kmax = 0)
+  # Only one of the 32 exchanges reaches the observed statistic.
+  expect_no_warning(p <- jp_compare(f, n_perm = 1999)$p_value)
+  expect_lt(abs(p - 1 / 32), .02)
+  expect_warning(jp_compare(f, n_perm = 99, alpha = .03), "0.031")
+})
+
+test_that("known variances need no residual degrees of freedom", {
+  # Without the observation on the joinpoint each segment has two values.
+  d <- data.frame(x = 1:5, y = c(1, 2, 3, 2, 1), s = .1)
+  f <- L(d, se = "s", known_variance = TRUE, kmin = 1, kmax = 1)
+  a <- apc(f)
+  expect_equal(a$upper - a$estimate, rep(qnorm(.975) * .1 * sqrt(2), 2))
+  e <- model_estimates(f)
+  expect_equal(e$se[grepl("^Slope [12]$", e$parameter)], rep(.1 * sqrt(2), 2))
+  expect_true(all(is.infinite(e$df)))
+  f <- L(d, se = "s", kmin = 1, kmax = 1)
+  expect_true(all(is.na(apc(f)$lower)))
+})
+
+# Generalized least squares line z ~ x with the covariance s R + v u u' whose
+# scale s makes the weighted residual sum of squares equal n - 2.
+shared_gls <- function(x, z, R, v, u) {
+  X <- cbind(1, x)
+  gls <- function(s) {
+    W <- solve(s * R + v * tcrossprod(u))
+    C <- solve(t(X) %*% W %*% X)
+    b <- C %*% t(X) %*% W %*% z
+    e <- z - X %*% b
+    list(b = b, C = C, rss = drop(t(e) %*% W %*% e))
+  }
+  s <- uniroot(function(l) gls(exp(l))$rss - (length(x) - 2), c(-25, 5),
+               tol = 1e-12)$root
+  g <- gls(exp(s))
+  c(g$b[2], sqrt(g$C[2, 2]))
+}
+
+test_that("the shared ratio scale is found when it hardly changes the fit", {
+  x <- 1:12
+  u <- as.numeric(x <= 6)
+  z <- sqrt(.1) * u + .001 * sin(x)
+  f <- joinpoint(data.frame(x, y = exp(z)), x, y, jump = 6,
+                 comparability_ratio = 1, cr_variance = .01, kmax = 0,
+                 ci_method = "parametric")
+  expect_equal(model_selection(f)$criteria$sse, 10, tolerance = 1e-6)
+  e <- model_estimates(f)[2, ]
+  expect_equal(c(e$estimate, e$se), shared_gls(x, z, diag(12), .01, u),
+               tolerance = 1e-6)
+})
+
+test_that("a supplied covariance is combined with a shared ratio", {
+  x <- 1:14
+  u <- as.numeric(x <= 6)
+  r <- exp(2 + .05 * x + .02 * sin(3 * x))
+  R <- .03^2 * outer(1 + x / 10, 1 + x / 10) * .5^abs(outer(x, x, "-"))
+  # The covariance of the rates before they are multiplied by the ratio.
+  d <- data.frame(x, y = r)
+  fit <- function(V, ...) {
+    joinpoint(d, x, y, vcov = V, jump = 6, comparability_ratio = 1.1,
+              cr_variance = .002, kmax = 0, ci_method = "parametric", ...)
+  }
+  f <- fit(R * outer(r, r))
+  e <- model_estimates(f)[2, ]
+  expect_equal(c(e$estimate, e$se),
+               shared_gls(x, log(r) + u * log(1.1), R, .002 / 1.1^2, u),
+               tolerance = 1e-6)
+  # As with relative standard errors, only relative values matter.
+  expect_equal(model_estimates(fit(100 * R * outer(r, r)))$se,
+               model_estimates(f)$se, tolerance = 1e-6)
+  expect_error(fit(diag(14), cr_covariance = "nci"), "shared")
+})
+
+test_that("\"nci\" finds the best correlation on either side of zero", {
+  i <- c(1, 6, 10, 13, 14, 17, 22, 24)
+  d <- data.frame(x = 1:24, y = NA_real_)
+  d$y[i] <- c(8, 3, 3, 7, 7, 7, 7, 8)
+  f <- L(d, exclude = setdiff(1:24, i), autocorrelation = "nci", kmax = 0)
+  e <- resid(lm(d$y[i] ~ i))
+  nll <- function(r) {
+    R <- r^abs(outer(i, i, "-"))
+    as.numeric(determinant(R)$modulus) +
+      8 * log(drop(crossprod(e, solve(R, e))) / 8)
+  }
+  rho <- model_selection(f)$selected$rho
+  expect_lt(rho, 0)
+  grid <- seq(-.99, .99, by = .01)
+  expect_lte(nll(rho), min(vapply(grid, nll, numeric(1))) + 1e-8)
+})
+
+test_that("zero autocorrelation can be an integer", {
+  d <- data.frame(x = 1:8, y = c(3, 5, 4, 6, 8, 7, 9, 11), s = 1, p = 100)
+  for (zero in list(0L, c(rho = 0))) {
+    f <- L(d, se = "s", known_variance = TRUE, autocorrelation = zero,
+           kmax = 0)
+    expect_equal(one(f)$rho, 0)
+    f <- joinpoint(d, x, count = y, population = p, family = "poisson",
+                   autocorrelation = zero, kmax = 0)
+    expect_equal(one(f)$rho, 0)
+  }
+})
+
 test_that("likelihood fits allow for joinpoints in the jump or withhold it", {
   x <- 1:24
   fit <- function(tau) {
