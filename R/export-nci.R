@@ -142,8 +142,8 @@ jp_nci_estimates <- function(f, m) {
   p <- function(t) if (m$df > 0) 2 * stats::pt(-abs(t), m$df) else NA_real_
   # The parameters in the order of model_estimates().
   est <- c(m$intercepts, m$slopes, chg)
-  none <- jp_untested_par(m, est, c(m$se_intercepts, m$se_slopes, se_chg))
-  test <- ifelse(none, NA_real_, est / c(m$se_intercepts, m$se_slopes, se_chg))
+  se <- c(m$se_intercepts, m$se_slopes, se_chg)
+  test <- ifelse(jp_zero_par(m, est, se), 0, est / se)
   df <- jp_resid_df(m)
   vi <- V[cbind(i, i)]
   vs <- V[cbind(i + 1L, i + 1L)]

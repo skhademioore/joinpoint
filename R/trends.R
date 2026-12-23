@@ -18,10 +18,11 @@ jp_eq_average <- function(model, eq, a, e) {
   }, numeric(1))
 }
 
-# A trend and its standard error that are both rounding error (a constant
-# series) have no test: the statistic would be zero divided by zero.
-jp_untested <- function(b, se, tol) {
-  abs(b) <= tol & (is.na(se) | se <= tol)
+# An estimable trend that is zero with a standard error of zero, both up to
+# rounding error (a constant series). Its statistic, zero divided by zero, is
+# taken as 0 and its p value as 1.
+jp_exact_zero <- function(b, se, tol) {
+  !is.na(se) & abs(b) <= tol & se <= tol
 }
 
 # APC (log models) or slope (linear models) table for one model.
@@ -47,8 +48,6 @@ jp_apc_table <- function(model, alpha, ci_method, eq = NULL) {
     out$p_value <- vapply(seq_len(k + 1L), function(j) {
       jp_eq_pvalue(eq$slopes[, j], tol[j])
     }, numeric(1))
-    sd_eq <- apply(eq$slopes, 2L, stats::sd, na.rm = TRUE)
-    out$p_value[jp_untested(b, sd_eq, tol)] <- NA_real_
   } else {
     tq <- if (!is.na(df) && df > 0) stats::qt(1 - alpha / 2, df) else NA
     out$lower <- jp_pct(b - tq * se, log)
@@ -60,18 +59,18 @@ jp_apc_table <- function(model, alpha, ci_method, eq = NULL) {
       NA_real_
     }
     # A slope within the rounding error of its own data (a constant series,
-    # for example) is an exact zero.
+    # for example) is an exact zero: its estimate and standard error are
+    # rounding error, which carries no evidence of a trend.
     tol <- jp_slope_tol(model, model$x, seq_len(k + 1L))
     zero <- abs(b) <= tol
     if (any(zero)) {
       out$estimate[zero] <- 0
       out$lower[zero] <- pmin(out$lower[zero], 0)
       out$upper[zero] <- pmax(out$upper[zero], 0)
-      out$statistic[zero] <- 0
-      out$p_value[zero] <- ifelse(is.na(out$p_value[zero]), NA_real_, 1)
-      none <- jp_untested(b, se, tol)
-      out$statistic[none] <- NA_real_
-      out$p_value[none] <- NA_real_
+      # Without a standard error the trend is not estimable and has no test.
+      out$statistic[zero] <- ifelse(is.na(se[zero]), NA_real_, 0)
+      tested <- zero & !is.na(se) & !is.na(df) & df > 0
+      out$p_value[zero] <- ifelse(tested[zero], 1, NA_real_)
     }
   }
   out$significant <- !is.na(out$p_value) & out$p_value < alpha
@@ -134,10 +133,7 @@ jp_aapc_table <- function(model, ranges, alpha, ci_method, eq = NULL,
       row$upper <- jp_pct(q[2L], log)
       row$statistic <- NA_real_
       row$se_log <- stats::sd(th, na.rm = TRUE)
-      tol <- jp_slope_tol(model, model$x)
-      row$p_value <- if (jp_untested(mu, row$se_log, tol)) NA_real_ else {
-        jp_eq_pvalue(th, tol)
-      }
+      row$p_value <- jp_eq_pvalue(th, jp_slope_tol(model, model$x))
     } else {
       se <- if (nci || is.null(model$vcov_ends)) {
         # Only segments inside the range enter the variance.
@@ -159,17 +155,12 @@ jp_aapc_table <- function(model, ranges, alpha, ci_method, eq = NULL,
       row$statistic <- mu / se
       row$p_value <- p
       row$se_log <- se
-      tol <- jp_slope_tol(model, model$x)
-      if (abs(mu) <= tol) {
+      if (abs(mu) <= jp_slope_tol(model, model$x)) {
         row$estimate <- 0
         row$lower <- min(row$lower, 0)
         row$upper <- max(row$upper, 0)
-        row$statistic <- 0
-        if (!is.na(p)) row$p_value <- 1
-        if (jp_untested(mu, se, tol)) {
-          row$statistic <- NA_real_
-          row$p_value <- NA_real_
-        }
+        row$statistic <- if (is.na(se)) NA_real_ else 0
+        row$p_value <- if (is.na(se) || is.na(crit)) NA_real_ else 1
       }
     }
     row$log_estimate <- mu

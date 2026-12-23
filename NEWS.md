@@ -5,10 +5,9 @@ changes are given further below.
 
 * Default analyses (least squares fits with empirical quantile intervals) have
   the same estimates, intervals and p values for the selected model, with
-  three exceptions: in series of about 40 or more observations a higher
+  two exceptions: in series of about 40 or more observations a higher
   maximum number of joinpoints can be compared, so more joinpoints can be
-  selected (`kmax` sets it); a jump has a new interval and p value; and the
-  p value of a constant series is missing.
+  selected (`kmax` sets it); and a jump has a new interval and p value.
 * The other models of a default analysis have parametric intervals, because
   empirical ones are calculated for the selected model only
   (`eq_final_only = TRUE` in `jp_control()`). Their AAPC and joinpoint limits
@@ -346,9 +345,10 @@ changes are given further below.
   more than five give a warning. The help page describes when the intervals
   fail. `autoplot()`, `jp_table()`, `jp_save()`, `jp_export()` and
   `jp_interactive()` accept the result.
-* The p value of the APC and AAPC of a constant series is missing (`NA`). The
-  trend and its standard error are both zero, so there is nothing to test.
-  Version 0.1.0 gave 1, `NA` or `NaN`, depending on rounding.
+* The parametric p values of the APC and AAPC are 1 for every constant series.
+  They were missing when all logarithms (or, in linear models, all values)
+  were exactly zero, as in a series of ones. `model_estimates()` also gives
+  p = 1 for such a slope, where it gave `NaN` or tested the rounding error.
 * `autoplot(error_bars = TRUE)` draws exact Poisson limits for counts given as
   the response, and exact Poisson or binomial limits for all rates,
   proportions and percents calculated from counts. Version 0.1.0 used 1.96

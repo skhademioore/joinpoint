@@ -231,30 +231,36 @@ test_that("fitted values keep their precision far from the origin", {
 test_that("a constant series has an exact zero trend", {
   a <- apc(L(data.frame(x = 1:7, y = 10, s = 2:8), se = s, kmax = 0))
   expect_equal(a$estimate, 0)
+  expect_equal(a$p_value, 1)
   expect_false(a$significant)
   expect_true(a$lower <= 0 && a$upper >= 0)
 })
 
-test_that("a constant series has no p value, whatever the rounding", {
+test_that("a constant series has p = 1, whatever the rounding", {
   # The logarithm of 1 is exactly zero, those of 10 and 3.7 are rounded.
-  for (y in c(1, 10, 3.7)) for (ci in c("parametric", "empirical")) {
-    f <- joinpoint(data.frame(x = 1:8, y = y), x, y, kmax = 0, ci_method = ci,
-                   control = jp_control(n_resample = 100))
+  cases <- expand.grid(y = c(1, 10, 3.7), log = c(TRUE, FALSE),
+                       ci = c("parametric", "empirical"),
+                       stringsAsFactors = FALSE)
+  for (i in seq_len(nrow(cases))) {
+    z <- cases[i, ]
+    f <- joinpoint(data.frame(x = 1:8, y = z$y), x, y, log = z$log, kmax = 0,
+                   ci_method = z$ci, control = jp_control(n_resample = 100))
     for (a in list(apc(f), aapc(f))) {
       expect_equal(a$estimate, 0)
-      # identical() tells NA from NaN.
-      expect_true(identical(a$p_value, NA_real_))
+      expect_equal(a$p_value, 1)
+      expect_equal(a$statistic, if (z$ci == "parametric") 0 else NA_real_)
       expect_false(a$significant)
     }
     e <- model_estimates(f)
-    expect_true(identical(e$p_value[e$parameter == "Slope 1"], NA_real_))
+    slope <- e$parameter == "Slope 1"
+    expect_equal(c(e$statistic[slope], e$p_value[slope]), c(0, 1))
     expect_false(any(is.nan(e$statistic)))
     expect_false(any(grepl("NaN|0[*]", capture.output(print(f)))))
-    expect_equal(jp_table(f)$p, c("", ""))
+    expect_equal(jp_table(f)$p, c("1.000", "1.000"))
   }
-  # A zero trend with variation around it is tested as usual.
-  f <- L(data.frame(x = 1:8, y = c(1:4, 4:1)), kmax = 0)
-  expect_equal(c(apc(f)$p_value, aapc(f)$p_value), c(1, 1))
+  # Two observations leave no degrees of freedom: nothing is tested.
+  f <- L(data.frame(x = 1:2, y = 1), kmax = 0)
+  expect_true(all(is.na(c(apc(f)$p_value, aapc(f)$p_value))))
 })
 
 test_that("an unidentified joinpoint gets the whole admissible interval", {

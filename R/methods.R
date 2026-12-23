@@ -94,9 +94,8 @@ jp_no_dots <- function(...) {
 #' estimable, or when the range includes a jump that cannot be separated from
 #' a joinpoint next to it.
 #'
-#' The trend of a constant series is zero with a standard error of zero.
-#' There is nothing to test it against, so its p value is missing (`NA`), with
-#' parametric and empirical intervals, and it is not marked as significant.
+#' The trend of a constant series is zero with a standard error of zero. Its
+#' p value is 1, with parametric and empirical intervals.
 #'
 #' The parametric intervals of `joinpoints()` hold for all joinpoints of the
 #' model together, and their limits usually lie between two grid points; see
@@ -317,7 +316,7 @@ model_estimates <- function(object, model = "final") {
       est <- c(est, mm$coef[en])
       se <- c(se, sqrt(diag(V))[2L * (k + 1L) + seq_along(en)])
       tt <- est / se
-      tt[jp_untested_par(mm, est, se)] <- NA_real_
+      tt[jp_zero_par(mm, est, se)] <- 0
       out <- data.frame(
         parameter = lab, estimate = est, se = se, statistic = tt,
         p_value = if (mm$df > 0) 2 * stats::pt(-abs(tt), mm$df) else NA_real_,
@@ -328,15 +327,15 @@ model_estimates <- function(object, model = "final") {
   }, model)
 }
 
-# Parameters of model_estimates() without a test: zero divided by zero, and
-# slopes and slope changes that are rounding error (see jp_untested()).
-jp_untested_par <- function(m, est, se) {
+# Parameters of model_estimates() that are zero with a standard error of zero;
+# for slopes and slope changes up to rounding error (see jp_exact_zero()).
+jp_zero_par <- function(m, est, se) {
   k <- m$k
   tol <- jp_slope_tol(m, m$x, seq_len(k + 1L))
   if (k) tol <- c(tol, tol[-1L] + tol[-(k + 1L)])
   at <- k + 1L + seq_along(tol)
   out <- est == 0 & se == 0
-  out[at] <- jp_untested(est[at], se[at], tol)
+  out[at] <- jp_exact_zero(est[at], se[at], tol)
   out %in% TRUE
 }
 
