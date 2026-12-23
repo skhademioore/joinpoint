@@ -867,7 +867,9 @@ plot_selection <- function(object, interactive = FALSE) {
 #' Standardized residuals of the selected model (weighted by the error
 #' structure, so constant variance is expected) against the independent
 #' variable, as a normal quantile plot, or as an autocorrelation function
-#' to judge whether an autocorrelated errors model is warranted.
+#' to judge whether an autocorrelated errors model is warranted. The lags of
+#' the autocorrelation function are elapsed times in units of the usual
+#' spacing (see `autocorrelation` in [joinpoint()]), rounded to whole numbers.
 #'
 #' @param object A `joinpoint` object.
 #' @param type `"time"`, `"qq"` or `"acf"`.
@@ -902,10 +904,10 @@ plot_residuals <- function(object, type = c("time", "qq", "acf"),
     }
     r <- m$wresid / sqrt(sum(m$wresid^2) /
                            max(1, m$n - 2 * (m$k + 1) - length(m$extra_names)))
-    # Position of each residual in the time sequence, excluded observations
-    # included, so that autocorrelation lags count time steps as in the
-    # fitted covariance.
-    pos <- match(f$x, sort(unique(f$data$x)))
+    # Elapsed time in units of the usual spacing, so that autocorrelation
+    # lags do not depend on whether years without a value are rows of the
+    # data.
+    pos <- jp_time_pos(f$data$x)[f$data$included]
     data.frame(cohort = jp_cohort_label(object, g), x = f$x, resid = r,
                pos = pos)
   }))
@@ -926,12 +928,19 @@ plot_residuals <- function(object, type = c("time", "qq", "acf"),
       ggplot2::labs(x = "Normal quantile", y = "Standardized residual"),
     acf = {
       a <- do.call(rbind, lapply(split(d, d$cohort), function(dd) {
-        full <- rep(NA_real_, max(dd$pos))
-        full[dd$pos] <- dd$resid
-        ac <- stats::acf(full, plot = FALSE, na.action = stats::na.pass,
-                         lag.max = min(10L, nrow(dd) - 2L))
-        data.frame(cohort = dd$cohort[1L], lag = drop(ac$lag)[-1L],
-                   acf = drop(ac$acf)[-1L], bound = 1.96 / sqrt(nrow(dd)))
+        n <- nrow(dd)
+        e <- dd$resid - mean(dd$resid)
+        prod <- outer(e, e)
+        lags <- round(abs(outer(dd$pos, dd$pos, "-")))
+        lags[lower.tri(lags, diag = TRUE)] <- NA
+        lag <- seq_len(min(10L, n - 2L))
+        # The estimate of stats::acf() for a series with missing values.
+        ac <- vapply(lag, function(l) {
+          at <- which(lags == l)
+          if (length(at)) sum(prod[at]) / (length(at) + l) else NA_real_
+        }, numeric(1)) / mean(e^2)
+        data.frame(cohort = dd$cohort[1L], lag = lag, acf = ac,
+                   bound = 1.96 / sqrt(n))
       }))
       ggplot2::ggplot(a, ggplot2::aes(x = .data$lag, y = .data$acf)) + ref +
         ggplot2::scale_x_continuous(breaks = function(l) {

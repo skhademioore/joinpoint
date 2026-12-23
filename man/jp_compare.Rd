@@ -19,7 +19,7 @@ jp_compare(
 }
 \arguments{
 \item{object}{A \code{joinpoint} object with at least one by-variable,
-fitted with uncorrelated errors.}
+fitted with uncorrelated errors (a diagonal \code{vcov} is accepted).}
 
 \item{type}{\code{"parallel"} or \code{"coincidence"}.}
 
@@ -130,7 +130,8 @@ groups would reject far too often.
 With \code{n} time points there are \code{2^n} exchanges within time points. When
 the groups have equal variances, exchanging every pair only mirrors the
 two groups, so p values cannot be much smaller than \code{2^(1 - n)}: 0.06 for
-5 time points and 0.002 for 10. A warning is given when this is not below
+5 time points and 0.002 for 10. With different variances the limit is
+\code{2^(-n)}. A warning is given when this is not below
 \code{alpha}; adjusted p values of many pairs need longer series.
 Excluded observations take no part in the test, and both groups must have
 the same time points.
