@@ -429,7 +429,6 @@ jp_kmax <- function(spec, ctrl, cons, n, n_extra = 0) {
   notes <- character(0)
   rec <- jp_recommended_kmax(n)
   cnt <- jp_node_counts(cons, max(rec, spec$kmax))
-  nodes <- c(1, 1 + cumsum(cnt$nodes))
   # Feasible: admissible placements exist and at least one residual degree
   # of freedom is left (2k + 2 trend parameters plus extra coefficients).
   feasible <- min(sum(cumprod(cnt$models > 0)),
@@ -443,37 +442,16 @@ jp_kmax <- function(spec, ctrl, cons, n, n_extra = 0) {
     # The estimate is the same for both engines, so that the engine never
     # changes the models compared; the R engine takes longer for the same
     # search (see jp_control()).
-    # Seconds per node of the compiled search (single response, and per
-    # response in the batched searches of resampling and permutation), and
-    # per model fitted by the likelihood and continuous searches (growing
-    # with n), which the likelihood ratio test repeats for every simulated
-    # data set. Early stopping is not counted.
-    cost <- function(k) {
-      nd <- nodes[k + 1L]
-      tests <- max(1, k - spec$kmin)
-      if (spec$family != "gaussian" || spec$continuous) {
-        fits <- 1 + sum(cnt$models[seq_len(k)])
-        per <- n * if (spec$continuous) 3e-6 else 1.5e-5
-        per * fits * (1 + (spec$method == "lrt") * 2 * ctrl$n_perm * tests)
-      } else {
-        eq <- (spec$ci_method == "empirical") *
-          if (ctrl$eq_final_only) 1 else k - spec$kmin + 1
-        nd * 2.5e-7 + nd * 1.5e-8 * (
-          eq * ctrl$n_resample +
-            (spec$method == "permutation") * ctrl$n_perm * tests
-        )
-      }
-    }
+    secs <- jp_budget_seconds(cnt, n, spec, ctrl)
     k0 <- kmax
-    while (kmax > spec$kmin && cost(kmax) > ctrl$time_budget) kmax <- kmax - 1
+    while (kmax > spec$kmin && secs[kmax + 1L] > ctrl$time_budget) {
+      kmax <- kmax - 1
+    }
     if (kmax < k0) {
-      msg <- sprintf(paste(
-        "recommended maximum of %d joinpoints lowered to %d to keep the",
-        "exhaustive search within about %s seconds; set kmax to override."
-      ), k0, kmax, format(signif(ctrl$time_budget, 2)))
+      msg <- jp_budget_message(k0, kmax, secs[kmax + 2L], ctrl$time_budget)
       if (kmax == spec$kmin && spec$method %in% c("permutation", "lrt")) {
-        say(paste(msg, "No test is performed; set kmax, or lower n_perm or",
-                  "set n_exceed in jp_control()."))
+        say(paste(msg, "No test is performed with this maximum; a smaller",
+                  "`n_perm` also shortens the search."))
       } else {
         message("Cohort ", spec$label, ": ", msg)
         notes <- c(notes, msg)

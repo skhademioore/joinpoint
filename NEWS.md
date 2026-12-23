@@ -211,6 +211,12 @@
   with methods for `joinpoint` objects, so that other trend models can
   provide them. Arguments and results for `joinpoint` objects do not change;
   other objects get an error that says what is expected.
+* The time budget of `jp_control()` estimates the computing time of a search
+  much more closely, so fewer analyses have their recommended maximum number
+  of joinpoints lowered: a default analysis of 99 points now compares up to 4
+  joinpoints instead of 3. The message reports the estimated time and how to
+  override the budget. The estimate does not depend on the speed of the
+  computer, so the same call compares the same models everywhere.
 
 # joinpoint 0.1.0
 

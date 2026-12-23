@@ -521,19 +521,17 @@ jp_cluster_kmax <- function(kmax, kmin, nt, G, cons, method, ctrl,
   nodes <- c(1, 1 + cumsum(cnt$nodes))
   feasible <- min(sum(cumprod(cnt$models > 0)), max(0, floor((nt - 3) / 2)))
   cost <- function(k) {
-    blocks * nodes[k + 1L] * (2.5e-7 + (method == "permutation") * 1.5e-8 *
-                                ctrl$n_perm * max(1, k - kmin))
+    blocks * jp_grid_seconds(nodes[k + 1L], (method == "permutation") *
+                               ctrl$n_perm * max(0, k - kmin))
   }
-  secs <- function(k) format(signif(cost(k), 2))
   if (is.null(kmax)) {
     k0 <- kmax <- min(rec, feasible)
     while (kmax > kmin && cost(kmax) > ctrl$time_budget) kmax <- kmax - 1
     if (kmax < k0) {
-      message(sprintf(paste(
-        "Clustering: recommended maximum of %d joinpoints lowered to %d to",
-        "keep the search of the %d age group blocks within about %s",
-        "seconds; set kmax to override."
-      ), k0, kmax, blocks, format(signif(ctrl$time_budget, 2))))
+      message("Clustering: ", jp_budget_message(
+        k0, kmax, cost(kmax + 1), ctrl$time_budget,
+        sprintf(" in each of %d age group blocks", blocks)
+      ))
     }
   } else {
     # The final fit cannot use more joinpoints than the data allow, so the
@@ -546,8 +544,8 @@ jp_cluster_kmax <- function(kmax, kmin, nt, G, cons, method, ctrl,
     if (cost(kmax) > ctrl$time_budget) {
       message(sprintf(paste(
         "Clustering: searching %d joinpoints in each of %d age group blocks",
-        "is expected to take about %s seconds."
-      ), kmax, blocks, secs(kmax)))
+        "is estimated to take about %s."
+      ), kmax, blocks, jp_duration(cost(kmax))))
     }
   }
   if (kmin > kmax) {
