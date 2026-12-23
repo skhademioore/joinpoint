@@ -313,12 +313,16 @@
   autocorrelated errors and Poisson and binomial fits. With future
   populations it also projects counts. The default is three observations, and
   more than five give a warning. The help page describes when the intervals
-  fail. `autoplot()`, `jp_table()`, `jp_save()`, `jp_export()` and
-  `jp_interactive()` accept the result.
+  fail. `autoplot()`, `jp_table()`, `jp_save()` and `jp_interactive()` accept
+  the result, and `jp_export(fit, dir, projection = p)` exports it with its
+  fit.
 * `jp_excluded()` compares the observations left out of a fit with `exclude`
   with the values expected from the trend of the others: the difference in
   percent and a prediction interval, and for rates calculated from counts the
   observed and the expected count.
+* A zero count of an excluded observation is shown as zero in
+  `as.data.frame()`, figures and exports. It was shown as half a count, which
+  is meant for the observations that enter the fit. Estimates do not change.
 
 # joinpoint 0.1.0
 

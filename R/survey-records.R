@@ -26,6 +26,8 @@
 #' them with a by-variable. Records with a missing outcome are also left out
 #' as a domain. This assumes that they are like the others of
 #' their year and group; otherwise impute them first and use [jp_pool()].
+#' Records without a time are left out as well; when every year is a new
+#' sample they belong to no stratum and are removed from the design.
 #'
 #' **Strata with one cluster** give no variance between clusters. The
 #' function stops and names them, unless `lonely_psu` or the option
@@ -68,12 +70,13 @@
 #' Few clusters make the variance of every year uncertain too, and years with
 #' a variance that is too small by chance get too much weight, which produces
 #' false joinpoints. `smooth = TRUE` therefore draws the correlations towards
-#' their average, as in [jp_survey()], and also the variances towards those of
-#' independent records times one design effect for the whole series. The
-#' weight is estimated: it is 1 when the design effects of the years differ no
-#' more than expected from their degrees of freedom. In simulations with 12 to
-#' 40 clusters this brought the number of joinpoints and the APC intervals
-#' closer to their nominal values, but not fully.
+#' their average (or zero if that is negative), as in [jp_survey()], and also
+#' the variances towards those of independent records times one design effect
+#' for the whole series. The weight of the variances is estimated: it is 1 when
+#' the design effects of the years differ no more than expected from their
+#' degrees of freedom. In simulations with 12 to 40 clusters this brought the
+#' number of joinpoints and the APC intervals closer to their nominal values,
+#' but not fully.
 #'
 #' @param data A data frame with one row per person (or other unit), or a
 #'   design made with `svydesign()` or `svrepdesign()` of the survey package.
@@ -178,6 +181,18 @@ jp_survey_records <- function(data, x, y, by = NULL, denominator = NULL,
     }
   }
   time <- jp_numeric_time(vars[[xn]], xn)
+  lost <- is.na(time)
+  if (all(lost)) {
+    stop("No record has a value of `", xn, "`.", call. = FALSE)
+  }
+  # New samples every year have their strata within the year, so a record
+  # without its year belongs to none of them. The same clusters in every year
+  # keep it, outside all domains.
+  if (!is_design && !isTRUE(repeated) && any(lost)) {
+    message(sum(lost), " records with missing ", xn, " are left out.")
+    data <- vars <- data[!lost, , drop = FALSE]
+    time <- time[!lost]
+  }
   if (is_design) {
     if (!is.null(weights) || !is.null(cluster) || !is.null(strata) ||
         !is.null(fpc) || !is.null(repeated)) {
@@ -525,7 +540,7 @@ jp_adjusted_estimates <- function(des, cell, series, time, y, data, adjust,
 
 # Covariate columns less their values at the reference.
 jp_reference_design <- function(adjust, data, w, reference) {
-  mf <- stats::model.frame(adjust, data)
+  mf <- stats::model.frame(adjust, data, drop.unused.levels = TRUE)
   tt <- stats::terms(mf)
   Z <- stats::model.matrix(tt, mf)
   one <- colnames(Z) == "(Intercept)"

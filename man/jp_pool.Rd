@@ -72,8 +72,9 @@ similar: a coefficient that is a little too high in one imputation raises
 many years at once. The covariance \code{B} between years is therefore included. It
 is known only roughly from a few imputations, so its correlations are drawn
 towards their average within the series, with weight years / (m - 1), at
-most 1. If every year was imputed on its own, \code{independent = TRUE} leaves
-them out.
+most 1. A negative average counts as zero, because imputation errors of
+different years are rarely negatively correlated. If every year was imputed
+on its own, \code{independent = TRUE} leaves them out.
 
 \strong{Why pool before the model is fitted.} The models of the single
 imputations have joinpoints in different years, or different numbers of

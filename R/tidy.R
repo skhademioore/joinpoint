@@ -257,7 +257,9 @@ augment.joinpoint <- function(x, data = NULL, newdata = NULL,
     rownames(out) <- NULL
     out[[s$x]] <- at - s$shift
     out[[if (is.null(s$y)) "observed" else s$y]] <-
-      unlist(lapply(x$fits[ok], function(f) f$data$r))
+      unlist(lapply(x$fits[ok], function(f) {
+        f$data$observed %||% f$data$r
+      }))
     fit <- p$fit
   }
   seg <- rep(NA_integer_, nrow(out))
@@ -268,7 +270,7 @@ augment.joinpoint <- function(x, data = NULL, newdata = NULL,
     r <- which(g %in% i)
     seg[r] <- findInterval(at[r], jp_pick(f, model)$tau, left.open = TRUE) + 1L
     j <- match(at[r], f$data$x)
-    obs[r] <- f$data$r[j]
+    obs[r] <- (f$data$observed %||% f$data$r)[j]
     inc[r] <- f$data$included[j] %in% TRUE
   }
   out$.fitted <- fit

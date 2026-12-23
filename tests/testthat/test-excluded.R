@@ -110,3 +110,134 @@ test_that("excluded years before a coding change are in the old coding", {
   e2 <- jp_excluded(f)
   expect_lt(log(e2$upper / e2$lower), 1.3 * log(e$upper / e$lower))
 })
+
+# Best linear unbiased prediction of value e from the others, by generalized
+# least squares with the joint covariance C of all values of y.
+blup <- function(y, x, C, e, known) {
+  o <- setdiff(seq_along(x), e)
+  X <- cbind(1, x)
+  Wi <- solve(C[o, o])
+  M <- solve(t(X[o, ]) %*% Wi %*% X[o, ])
+  b <- M %*% t(X[o, ]) %*% Wi %*% y[o]
+  r <- y[o] - X[o, ] %*% b
+  A <- C[e, o, drop = FALSE] %*% Wi
+  G <- X[e, , drop = FALSE] - A %*% X[o, ]
+  V <- C[e, e] - A %*% C[o, e] + G %*% M %*% t(G)
+  df <- length(o) - 2
+  s2 <- if (known) 1 else drop(t(r) %*% Wi %*% r) / df
+  q <- if (known) qnorm(0.975) else qt(0.975, df)
+  est <- drop(X[e, , drop = FALSE] %*% b + A %*% r)
+  half <- q * sqrt(s2 * diag(V))
+  cbind(est, est - half, est + half)
+}
+limits <- function(e) unname(as.matrix(e[c("expected", "lower", "upper")]))
+
+test_that("a supplied covariance holds for the excluded observations", {
+  set.seed(25)
+  d <- data.frame(x = 1:14)
+  C <- 0.7^abs(outer(1:14, 1:14, "-")) * outer(1:14, 1:14, function(i, j) {
+    sqrt((1 + i %% 3) * (1 + j %% 3))
+  })
+  C[6, ] <- 2 * C[6, ]
+  C[, 6] <- 2 * C[, 6]
+  d$y <- 50 + d$x + drop(t(chol(C)) %*% rnorm(14))
+  # The rows of the matrix follow the data, not the time.
+  o <- sample(14)
+  for (known in c(TRUE, FALSE)) {
+    f <- joinpoint(d[o, ], x, y, vcov = C[o, o], log = FALSE, type = "other",
+                   exclude = c(6, 14), kmax = 0, ci_method = "parametric",
+                   known_variance = known)
+    expect_equal(limits(jp_excluded(f)),
+                 unname(blup(d$y, d$x, C, c(6, 14), known)), tolerance = 1e-8)
+    # On the log scale the covariance is divided by the values, that of the
+    # excluded observation by its trend value, also when it is missing.
+    u <- d
+    u$y[6] <- NA
+    f <- joinpoint(u[o, ], x, y, vcov = C[o, o], exclude = 6, kmax = 0,
+                   ci_method = "parametric", known_variance = known)
+    v <- u$y
+    v[6] <- predict(f)$fit[6]
+    ref <- blup(log(v), d$x, C / outer(v, v), 6, known)
+    expect_equal(limits(jp_excluded(f)), unname(exp(ref)), tolerance = 1e-8)
+  }
+  # A matrix without covariances is the same as standard errors.
+  s <- c(rep(1, 6), 10)
+  d <- data.frame(x = 1:7, y = c(2, 3, 2, 5, 4, 2, 10), s = s)
+  fit <- function(...) {
+    joinpoint(d, x, y, log = FALSE, type = "other", exclude = 7, kmax = 0,
+              ci_method = "parametric", known_variance = TRUE, ...)
+  }
+  a <- jp_excluded(fit(vcov = diag(s^2)))
+  expect_equal(a, jp_excluded(fit(se = s)), tolerance = 1e-8)
+  expect_equal(c(a$lower, a$upper),
+               3.6 + qnorm(c(0.025, 0.975)) * sqrt(100 + 1 / 6 + 3.5^2 / 17.5))
+  # Without a variance in the matrix the neighbors give it.
+  V <- diag(s^2)
+  V[7, ] <- V[, 7] <- NA
+  a <- jp_excluded(fit(vcov = V))
+  expect_equal(a$upper - a$expected,
+               qnorm(0.975) * sqrt(1 + 1 / 6 + 3.5^2 / 17.5))
+})
+
+test_that("standard errors of excluded observations are used without a value", {
+  d <- data.frame(x = 1:7, y = c(10, 12, 10, 11, 10, 12, NA),
+                  s = c(rep(1, 6), 10))
+  f <- joinpoint(d, x, y, se = s, exclude = 7, kmax = 0,
+                 ci_method = "parametric", known_variance = TRUE)
+  p <- as.data.frame(jp_project(f, newdata = d[7, ]))
+  e <- jp_excluded(f)
+  expect_equal(limits(e), unname(as.matrix(p[c("estimate", "lower",
+                                               "upper")])))
+  u <- d[1:6, ]
+  g <- lm(log(y) ~ x, u, weights = (u$y / u$s)^2)
+  X <- cbind(1, u$x)
+  M <- solve(t(X) %*% (X * (u$y / u$s)^2))
+  mu <- unname(predict(g, d[7, ]))
+  se <- sqrt((10 / exp(mu))^2 + drop(c(1, 7) %*% M %*% c(1, 7)))
+  expect_equal(c(e$lower, e$upper), exp(mu + qnorm(c(0.025, 0.975)) * se))
+  # A rate without cases has the standard error zero: the neighbors count.
+  d$y[7] <- d$s[7] <- 0
+  f <- joinpoint(d, x, y, se = s, exclude = 7, kmax = 0,
+                 ci_method = "parametric", known_variance = TRUE)
+  v <- mean((1 / d$y[4:6])^2) + drop(c(1, 7) %*% M %*% c(1, 7))
+  expect_equal(limits(jp_excluded(f))[2:3],
+               exp(mu + qnorm(c(0.025, 0.975)) * sqrt(v)))
+  # In the old coding the standard error belongs to the old values.
+  set.seed(26)
+  d <- data.frame(x = 1:20, s = 0.5)
+  d$y <- exp(3 + 0.02 * d$x + rnorm(20, sd = 0.02))
+  old <- d
+  old[1:10, c("y", "s")] <- old[1:10, c("y", "s")] / 0.8
+  a <- jp_excluded(joinpoint(d, x, y, se = s, kmax = 0, exclude = 5,
+                             ci_method = "parametric"))
+  b <- jp_excluded(joinpoint(old, x, y, se = s, kmax = 0, exclude = 5,
+                             ci_method = "parametric", jump = 10,
+                             comparability_ratio = 0.8, cr_variance = 0))
+  expect_equal(0.8 * limits(b), limits(a), tolerance = 1e-6)
+})
+
+test_that("a zero count of an excluded observation stays zero", {
+  d <- data.frame(x = 1:9, y = c(1, 2, 4, 3, 4, 2, 1, 3, 0), n = 100)
+  fits <- list(
+    joinpoint(d, x, count = y, population = n, rate_per = 100,
+              variance = "poisson", exclude = 9, kmax = 0,
+              ci_method = "parametric"),
+    joinpoint(transform(d, r = y), x, r, count = y, type = "crude_rate",
+              rate_per = 100, variance = "poisson", exclude = 9, kmax = 0,
+              ci_method = "parametric"),
+    joinpoint(d, x, y, type = "count", variance = "poisson", exclude = 9,
+              kmax = 0, ci_method = "parametric"),
+    joinpoint(d, x, y, type = "count", exclude = 9, kmax = 0,
+              ci_method = "parametric")
+  )
+  for (f in fits) {
+    e <- jp_excluded(f)
+    expect_identical(e$observed, 0)
+    expect_equal(e$percent_difference, -100)
+    expect_true(is.finite(e$lower) && is.finite(e$upper))
+    a <- as.data.frame(f)
+    expect_identical(a$observed[9], 0)
+    expect_false(any(a$zero_count))
+    expect_silent(ggplot2::ggplot_build(autoplot(f)))
+  }
+})

@@ -44,7 +44,12 @@ observation. With autocorrelated errors the residuals of the neighboring
 observations enter the expected value. An excluded observation after the
 last (or before the first) included one is compared with a projection of the
 trend, with the limits described there. For excluded observations with a
-supplied standard error or a population these are used.
+supplied standard error or a population these are used. With a supplied
+covariance matrix (\code{vcov}) the excluded observation has its own variance
+there, and its covariances with the other observations bring their residuals
+into the expected value. For log-linear models the variances and
+covariances are converted to the log scale with the expected value of the
+excluded observation.
 
 The comparison is meant for years excluded for a reason known in advance.
 When a year is excluded because it looks unusual, it will be outside its

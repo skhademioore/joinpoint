@@ -71,9 +71,10 @@ freedom per year, and made both worse than no covariance at all when it
 had little more than one. \code{jp_survey()} warns below three. \code{smooth = TRUE}
 then keeps the variance of every year but draws the correlations towards
 their average (Ledoit and Wolf 2004), with the weight years / degrees of
-freedom, at most 1. In the same simulations this was much better than the
-covariance as estimated below three degrees of freedom per year, and
-about as good above.
+freedom, at most 1. A negative average counts as zero: the sampling errors
+of different years are rarely negatively correlated. In the same simulations
+this was much better than the covariance as estimated below three degrees of
+freedom per year, and about as good above.
 
 With \code{scale = "response"} the model is fitted to the logarithm of the
 estimates, as for other rates, and \code{\link[=joinpoint]{joinpoint()}} converts the covariance

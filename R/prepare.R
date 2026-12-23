@@ -26,8 +26,10 @@ jp_recommended_kmax <- function(n) {
 }
 
 # Builds the per cohort analysis frame. Returns a data.frame with x, the
-# original response r, the model response y, model scale variance (NA when
-# constant variance), inclusion flag and correction flag.
+# response r of the fit (on the original scale, with half counts for the zero
+# counts of included observations), the model response y, model scale variance
+# (NA when constant variance), inclusion flag, correction flag and the
+# observed response without the correction.
 jp_prepare <- function(x, r, se, count, population, type, variance, log,
                        rate_per, exclude, shift) {
   n <- length(x)
@@ -47,6 +49,7 @@ jp_prepare <- function(x, r, se, count, population, type, variance, log,
     stop("Poisson variance is calculated from the counts; do not supply ",
          "`se` with `variance = \"poisson\"`.", call. = FALSE)
   }
+  observed <- r
   if (type == "crude_rate" && !is.null(r) && variance == "poisson" &&
       !is.null(count)) {
     # A supplied crude rate with its counts: the Poisson standard error has
@@ -61,8 +64,8 @@ jp_prepare <- function(x, r, se, count, population, type, variance, log,
     # A zero count gets the half count correction, as for a rate calculated
     # from counts: its rate is that of half an event, which needs the
     # population.
-    corrected <- !is.na(count) & count == 0
-    if (any(corrected & included)) {
+    corrected <- included & count == 0
+    if (any(corrected)) {
       if (is.null(population)) {
         stop("A crude rate with a zero count needs `population` for the ",
              "half count correction.", call. = FALSE)
@@ -97,10 +100,11 @@ jp_prepare <- function(x, r, se, count, population, type, variance, log,
     cnt <- count
     if (type == "crude_rate" &&
         (variance == "poisson" || (variance == "constant" && log))) {
-      corrected <- cnt == 0
+      corrected <- included & cnt == 0
       cnt[corrected] <- 0.5
     }
     if (type == "crude_rate") {
+      observed <- rate_per * count / population
       r <- rate_per * cnt / population
       if (is.null(se)) se <- rate_per * sqrt(pmax(cnt, 0)) / population
     } else {
@@ -109,14 +113,15 @@ jp_prepare <- function(x, r, se, count, population, type, variance, log,
         stop("Proportions must lie in [0, 1].", call. = FALSE)
       }
       mult <- if (type == "percent") 100 else 1
-      r <- mult * p
+      observed <- r <- mult * p
       if (is.null(se)) se <- mult * sqrt(pmax(p * (1 - p), 0) / population)
     }
   } else if (type == "count") {
     if (is.null(r)) r <- count
+    observed <- r
     if (all(r == 0, na.rm = TRUE)) stop("All counts are zero.", call. = FALSE)
     if (variance == "poisson" || (variance == "constant" && log)) {
-      corrected <- r == 0
+      corrected <- included & !is.na(r) & r == 0
       r[corrected] <- 0.5
     }
     if (variance == "poisson") se <- sqrt(r)
@@ -134,6 +139,7 @@ jp_prepare <- function(x, r, se, count, population, type, variance, log,
   # Excluded rows are only shown: values that cannot be computed (such as a
   # rate with a zero population) are missing.
   r[!included & !is.finite(r)] <- NA
+  observed[!is.finite(observed)] <- NA
   if (!is.null(se)) se[!included & !is.finite(se)] <- NA
   ri <- r[included]
   if (variance == "se") {
@@ -183,6 +189,7 @@ jp_prepare <- function(x, r, se, count, population, type, variance, log,
     x = (x + shift)[o], r = r[o], se = if (is.null(se)) NA_real_ else se[o],
     y = y[o], v = v[o], included = included[o], corrected = corrected[o],
     row = o, count = if (is.null(count)) NA_real_ else count[o],
-    population = if (is.null(population)) NA_real_ else population[o]
+    population = if (is.null(population)) NA_real_ else population[o],
+    observed = observed[o]
   )
 }

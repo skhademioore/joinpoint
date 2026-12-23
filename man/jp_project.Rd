@@ -41,7 +41,7 @@ A data frame of class \code{jp_projection} with the cohort keys, \code{x},
 \code{upper}; for rates and proportions calculated from counts also the
 \code{population} and the projected \code{count} with its limits \code{count_lower} and
 \code{count_upper} (missing without a future population). \code{\link[=jp_table]{jp_table()}} formats
-it, \code{\link[=jp_save]{jp_save()}} and \code{\link[=jp_export]{jp_export()}} write it to files.
+it, \code{\link[=jp_save]{jp_save()}} writes it to a file, and \code{jp_export(fit, dir, projection = p)} exports the projection \code{p} together with its fit.
 }
 \description{
 Extends the fitted trend of each series a few observations into the future
@@ -64,11 +64,12 @@ A projection is a statement about what happens if nothing changes, so it
 should be short. The American Cancer Society estimates the cancer cases and
 deaths of the current year by projections of this kind; a joinpoint method
 was the most accurate of those tested for it over three to four years
-(Miller et al. 2021). In a comparison over 66 cancer registries the mean
-squared error of projections from the last segment grew from 2.4\% at three
-years to 3.5\% at five and 7.8\% at ten years, and that of projections from
-the AAPC from 1.5\% to 2.1\% and 3.3\% (Li et al. 2022; the errors are
-relative, and prostate cancer has a large part in the figure at ten years).
+(Miller et al. 2021). In a comparison over 66 cancer registries (41 of them
+at ten years) the mean squared error of projections from the last segment
+grew from 2.4\% at three years to 3.5\% at five and 7.8\% at ten years, and
+that of projections from the AAPC from 1.5\% to 2.1\% and 3.3\% (Li et al.
+2022; the errors are relative, and prostate cancer has a large part in the
+figure at ten years).
 The default is therefore three observations, and more than five give a
 warning.
 }
@@ -170,7 +171,7 @@ fit <- joinpoint(ob, year, count = count, population = births,
 jp_project(fit, newdata = data.frame(year = 2022:2023, births = 116000))
 }
 \references{
-Li J, Chan N, Xue J, Tsoi KKF (2022). Time series models show comparable
+Li J, Chan NB, Xue J, Tsoi KKF (2022). Time series models show comparable
 projection performance with joinpoint regression: a comparison using
 historical cancer data from World Health Organization. Frontiers in Public
 Health 10:1003162. \doi{10.3389/fpubh.2022.1003162}

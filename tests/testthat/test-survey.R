@@ -266,3 +266,23 @@ test_that("an unreliable covariance is reported and can be smoothed", {
   expect_s3_class(fit1(jp_survey(tab, year, design = few, smooth = TRUE)),
                   "joinpoint")
 })
+
+test_that("a missing time does not count as another year of a unit", {
+  skip_if_not_installed("survey")
+  d <- data.frame(x = rep(1:3, each = 8), id = rep(1:12, each = 2),
+                  y = c(0, 1, 1, 1, 0, 0, 1, 0))
+  d$x[1] <- NA
+  des <- survey::svydesign(ids = ~id, weights = ~1, data = d)
+  tab <- survey::svyby(~y, ~x, des, survey::svymean)
+  expect_silent(jp_survey(tab, x, design = des))
+})
+
+test_that("a negative average correlation is smoothed towards zero", {
+  s <- c(1, 2, 3)
+  C <- matrix(-0.3, 3, 3)
+  C[1, 2] <- C[2, 1] <- 0.1
+  diag(C) <- 1
+  D <- cov2cor(jp_shrink_cor(C * outer(s, s), 0.5))
+  expect_equal(D[upper.tri(D)], c(0.05, -0.15, -0.15))
+  expect_equal(jp_shrink_cor(C * outer(s, s), 2), diag(s^2))
+})

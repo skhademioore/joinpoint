@@ -297,7 +297,7 @@ selection method in joinpoint regression. *Journal of Applied Statistics*
 Lerman PM (1980). Fitting segmented regression models by grid search.
 *Journal of the Royal Statistical Society, Series C* 29:77-84.
 
-Li J, Chan N, Xue J, Tsoi KKF (2022). Time series models show comparable
+Li J, Chan NB, Xue J, Tsoi KKF (2022). Time series models show comparable
 projection performance with joinpoint regression: a comparison using
 historical cancer data from World Health Organization. *Frontiers in Public
 Health* 10:1003162.

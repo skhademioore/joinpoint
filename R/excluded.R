@@ -22,7 +22,12 @@
 #' observations enter the expected value. An excluded observation after the
 #' last (or before the first) included one is compared with a projection of the
 #' trend, with the limits described there. For excluded observations with a
-#' supplied standard error or a population these are used.
+#' supplied standard error or a population these are used. With a supplied
+#' covariance matrix (`vcov`) the excluded observation has its own variance
+#' there, and its covariances with the other observations bring their residuals
+#' into the expected value. For log-linear models the variances and
+#' covariances are converted to the log scale with the expected value of the
+#' excluded observation.
 #'
 #' The comparison is meant for years excluded for a reason known in advance.
 #' When a year is excluded because it looks unusual, it will be outside its
@@ -74,9 +79,14 @@ jp_excluded <- function(object, model = "final", level = 0.95) {
     # Without its covariates an observation has no expected value.
     ok <- if (is.null(Z)) rep(TRUE, length(i)) else rowSums(is.na(Z)) == 0
     if (any(ok)) {
+      # A zero standard error, as of a rate without cases, is no information.
+      own <- function(v) ifelse(v > 0, v, NA_real_)
       q <- jp_predict_new(object, g, m, d$x[ok], level,
                           Z = if (!is.null(Z)) Z[ok, , drop = FALSE],
-                          pop = d$population[ok], v = d$v[ok])
+                          pop = d$population[ok],
+                          se = if (is.null(object$settings$se)) NA_real_ else {
+                            own(d$se[ok])
+                          }, v = own(d$v[ok]), obs = i[ok])
       p[ok, intersect(names(p), names(q))] <- q[intersect(names(p), names(q))]
     }
     key <- object$cohorts[rep(g, length(i)), , drop = FALSE]

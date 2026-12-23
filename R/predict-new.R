@@ -37,7 +37,8 @@ jp_eval_rows <- function(coef, tau, p, ctr) {
 # to the residual variance: from the supplied standard errors `se`, from the
 # expected counts for rates and proportions calculated from counts (with
 # `pop`), from the variances `v` of the observations themselves, or the mean
-# of the three nearest observations.
+# of the three nearest observations. `mu` is on the scale of the new coding of
+# a comparability ratio model, `se` on the scale of the data.
 jp_new_variance <- function(f, s, x0, mu, pop, se, v) {
   if (identical(s$variance, "constant") && is.null(s$vcov)) {
     return(rep(1, length(x0)))
@@ -49,9 +50,15 @@ jp_new_variance <- function(f, s, x0, mu, pop, se, v) {
     mean(own[order(abs(f$x - u))[seq_len(min(3L, length(own)))]])
   }, numeric(1))
   out <- ifelse(is.na(v), near, v)
+  cr <- ifelse(!is.null(f$jump_at) & x0 < (f$jump_at %||% -Inf),
+               f$comparability_ratio %||% 1, 1)
+  # Separate uncertainty of the ratio in each old coding observation.
+  by_ratio <- if (identical(s$cr_covariance, "nci")) {
+    (cr != 1) * s$cr_variance / cr^2
+  } else {
+    0
+  }
   if (is.null(s$vcov) && is.null(s$se)) {
-    cr <- ifelse(!is.null(f$jump_at) & x0 < (f$jump_at %||% -Inf),
-                 f$comparability_ratio %||% 1, 1)
     m0 <- pmax(mu / cr, 0)
     top <- if (s$type == "percent") 100 else 1
     se2 <- switch(s$type,
@@ -59,22 +66,56 @@ jp_new_variance <- function(f, s, x0, mu, pop, se, v) {
       proportion = , percent = pmax(m0 * (top - m0), 0) / pop,
       count = m0, NA_real_
     )
-    byc <- if (s$log) se2 / m0^2 else se2
-    if (identical(s$cr_covariance, "nci")) {
-      byc <- byc + (cr != 1) * s$cr_variance / cr^2
-    }
+    byc <- (if (s$log) se2 / m0^2 else se2) + by_ratio
     out <- ifelse(is.finite(byc), byc, out)
   }
   if (any(!is.na(se))) {
-    bys <- if (s$log) (se / mu)^2 else se^2
+    bys <- (if (s$log) (se * cr / mu)^2 else se^2) + by_ratio
     out <- ifelse(is.na(se), out, bys)
   }
   out
 }
 
+# Model scale variances `v` of the observations `obs` (rows of the data of
+# cohort g) and their covariances `cross` with the included ones, from the
+# supplied covariance matrix; NULL without one. On the log scale (delta
+# method) the observations are divided by their expected values `mu`, as they
+# may be missing, and the included ones by their own values, as in the fit.
+# An observation without a variance in the matrix has none here.
+jp_supplied_cov <- function(object, g, obs, mu) {
+  f <- object$fits[[g]]
+  s <- object$settings
+  # The rows of a single series are known, those of several series are kept
+  # with their part of the matrix.
+  V <- f$vcov
+  if (is.null(V) && is.null(object$by) && !is.null(s$vcov)) {
+    V <- s$vcov[f$data$row, f$data$row, drop = FALSE]
+  }
+  if (is.null(V)) {
+    return(NULL)
+  }
+  inc <- f$data$included
+  v <- diag(V)[obs]
+  cross <- unname(V[obs, inc, drop = FALSE])
+  if (s$log) {
+    v <- v / mu^2
+    cross <- cross / outer(mu, f$data$r[inc])
+  }
+  none <- !(is.finite(v) & v > 0) | !is.finite(rowSums(cross))
+  v[none] <- NA_real_
+  cross[none, ] <- 0
+  list(v = v, cross = cross)
+}
+
 # Weights A of the residuals (NULL for independent errors) and the variance
 # v0 of the rest of the new errors, in units of the residual variance.
-jp_new_error <- function(f, s, x0, v) {
+# `cross` holds the covariances of the new observations with the included ones
+# under a supplied covariance matrix, where they are known.
+jp_new_error <- function(f, s, x0, v, cross = NULL) {
+  if (!is.null(cross) && any(cross != 0)) {
+    A <- cross %*% jp_weights(f$S)
+    return(list(A = A, v0 = pmax(v - rowSums(A * cross), 0)))
+  }
   if (!is.matrix(f$S) || !is.null(s$vcov)) {
     return(list(A = NULL, v0 = v))
   }
@@ -304,9 +345,11 @@ jp_prediction_method <- function(s, m) {
 # Predictions of new observations of cohort g at x0 on the response scale.
 # `Z` holds their centered covariates, `pop` populations, `se` standard
 # errors and `v` model scale variances where known. `range` is the range of
-# the average slope (NULL: the fitted trend itself).
+# the average slope (NULL: the fitted trend itself). `obs` are the rows of
+# the data of excluded observations, NULL for future ones.
 jp_predict_new <- function(object, g, m, x0, level, range = NULL, Z = NULL,
-                           pop = NA_real_, se = NA_real_, v = NA_real_) {
+                           pop = NA_real_, se = NA_real_, v = NA_real_,
+                           obs = NULL) {
   f <- object$fits[[g]]
   s <- object$settings
   h <- length(x0)
@@ -338,8 +381,11 @@ jp_predict_new <- function(object, g, m, x0, level, range = NULL, Z = NULL,
                       upper = unit * lim[2L, ] / size)
   } else {
     f$S <- jp_own_cov(f, m)
-    err <- jp_new_error(f, s, x0, jp_new_variance(f, s, x0, jp_linkinv(m, eta),
-                                                  pop, se, v))
+    mu <- jp_linkinv(m, eta)
+    known <- if (!is.null(obs)) jp_supplied_cov(object, g, obs, mu)
+    if (!is.null(known)) v <- known$v
+    err <- jp_new_error(f, s, x0, jp_new_variance(f, s, x0, mu, pop, se, v),
+                        known$cross)
     if (!is.null(err$A)) eta <- eta + drop(err$A %*% m$resid)
     es <- jp_error_scale(m, f$S)
     q <- matrix(NA_real_, 2L, h)

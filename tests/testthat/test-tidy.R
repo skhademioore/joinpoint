@@ -172,3 +172,19 @@ test_that("comparisons and clusters have tidy() methods", {
   expect_equal(generics::tidy(cl)$estimate, apc(cl$fit)$estimate)
   expect_equal(names(generics::tidy(cl))[1], "cluster")
 })
+
+test_that("augment() shows zero counts as observed", {
+  skip_if_not_installed("generics")
+  d <- data.frame(x = 1:9, y = c(1, 2, 4, 0, 4, 2, 1, 3, 0), n = 100)
+  f <- joinpoint(d, x, count = y, population = n, rate_per = 100,
+                 variance = "poisson", exclude = 9, kmax = 0,
+                 ci_method = "parametric")
+  # The fit uses half a count.
+  expect_equal(f$fits[[1]]$y[4], log(0.5))
+  for (a in list(generics::augment(f), generics::augment(f, data = d))) {
+    expect_equal(a[[if ("observed" %in% names(a)) "observed" else "y"]], d$y)
+    expect_equal(a$.resid, c(d$y[-9] - a$.fitted[-9], NA))
+  }
+  f <- joinpoint(d, x, y, type = "count", kmax = 0, ci_method = "parametric")
+  expect_equal(generics::augment(f)$y, d$y)
+})

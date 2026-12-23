@@ -153,3 +153,34 @@ test_that("imputations of the yearly series itself are refused", {
   same <- rep(yearly_sets(1), 3)
   expect_message(jp_pool(same, year, p, s), "same in all imputations")
 })
+
+test_that("estimates without a year or group are refused", {
+  d <- data.frame(x = 1:2, y = c(1, 3), s = 1, g = c("a", NA))
+  pool <- function(d) {
+    jp_pool(list(d, transform(d, y = y + 2)), x, y, s, by = "g", log = FALSE)
+  }
+  expect_error(pool(d), "Missing values in g")
+  d$g <- "a"
+  p <- pool(d)
+  expect_equal(p$se, c(2, 2))
+  expect_equal(p$imputation_share, c(0.75, 0.75))
+  d$x[2] <- NA
+  expect_error(pool(d), "Missing values in x")
+})
+
+test_that("only estimates of the same quantity are pooled", {
+  skip_if_not_installed("survey")
+  d <- data.frame(x = rep(1:2, each = 4), y = c(1, 1, 1, 0),
+                  g = rep(c("a", "b"), 4))
+  est <- function(...) {
+    suppressWarnings(jp_survey_records(d, x, y, weights = ~1, ...))
+  }
+  a <- est()
+  b <- est(scale = "logit")
+  expect_error(jp_pool(list(a, b)), "different scales")
+  expect_error(jp_pool(list(b, a)), "different scales")
+  expect_equal(suppressMessages(jp_pool(list(b, b)))$estimate,
+               rep(qlogis(0.75), 2))
+  g <- est(by = "g")
+  expect_error(jp_pool(list(a, g)), "time or by-variables")
+})
