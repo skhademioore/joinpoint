@@ -46,9 +46,10 @@ jp_light_select <- function(x, y, S, models, method, ctrl, cand, cons,
 #' test of Kim et al. (2004). Every pair of levels of the innermost
 #' by-variable is compared within each combination of the other
 #' by-variables. The test is carried out with
-#' `K = max(K0, K1, K2)` joinpoints, where `K1` and `K2` are the numbers
-#' selected for each cohort and `K0` the number selected for the two cohorts
-#' fitted together under the null hypothesis. For each pair whose test
+#' `K = max(K0, K1, K2)` joinpoints, the choice that Kim et al. recommend,
+#' where `K1` and `K2` are the numbers selected for each cohort and `K0` the
+#' number selected for the two cohorts fitted together under the null
+#' hypothesis. For each pair whose test
 #' rejects the null hypothesis (after any p value adjustment), or for every
 #' pair with `aapc_pairs = "all"`, the AAPCs of the two cohorts of a
 #' log-linear fit are compared. Equal AAPCs are equal average slopes on the
@@ -89,8 +90,9 @@ jp_light_select <- function(x, y, S, models, method, ctrl, cand, cons,
 #'   compared; the unadjusted p values are kept in `p_unadjusted`.
 #' @param permute How the residuals of the null model are permuted:
 #'   `"nci"` exchanges the residuals of the two groups at each time point
-#'   with probability 1/2, `"all"` permutes them over groups and time points
-#'   (the scheme of version 0.1.0). See the section on permutation.
+#'   with probability 1/2 (Kim et al. 2004), `"all"` permutes them over
+#'   groups and time points (the scheme of version 0.1.0). See the section
+#'   on permutation.
 #' @param aapc_pairs Pairs whose AAPCs are compared: `"rejected"` (default),
 #'   those whose test rejects the null hypothesis, or `"all"`, whatever the
 #'   outcome of that test.
@@ -100,26 +102,29 @@ jp_light_select <- function(x, y, S, models, method, ctrl, cand, cons,
 #' @section Permutation of the residuals:
 #' The null model is fitted to both groups, its residuals are permuted and
 #' added back to its fitted values, and the test statistic is recalculated.
-#' Residuals are divided by their standard errors before they are permuted
-#' and multiplied by those of their new position afterwards, so that groups
-#' with different supplied or Poisson variances can be compared; exchanging
-#' the raw residuals of such groups would reject far too often.
 #'
-#' With `permute = "nci"` a residual never leaves its time point. This
-#' needs the two residuals of a time point to be exchangeable, the assumption
-#' stated for the test of parallelism in the documentation of the NCI
-#' Joinpoint software, but not that the variance is the same at all time
-#' points, nor that the two series are independent as long as their errors
-#' have equal variances after weighting. `permute = "all"` assumes that all
-#' standardized residuals of both groups are exchangeable. In simulations
-#' with 15 and 30 time points both schemes kept the level of the test similarly
-#' well for equal variances, where `"all"` had 2 to 10 percentage points more
-#' power. `"nci"` was closer to the level when the variance changed over
-#' time or between the groups without being modeled, and more powerful for
-#' positively correlated series. In weighted fits of groups whose standard
-#' errors differ severalfold `"all"` was closer to the level, and `"nci"`
-#' rejected somewhat too often. Choosing the number of joinpoints from the
-#' same data makes both slightly liberal.
+#' With `permute = "nci"` a residual never leaves its time point: the two
+#' residuals of each time point are exchanged or not, as in section 2.3 of Kim
+#' et al. (2004). This needs the two residuals of a time point to be
+#' exchangeable, the assumption that the documentation of the NCI Joinpoint
+#' software also states for the test of parallelism, but not that the variance
+#' is the same at all time points, nor that the two series are independent as
+#' long as their errors have equal variances after weighting. `permute =
+#' "all"` assumes that all standardized residuals of both groups are
+#' exchangeable. In simulations with 15 and 30 time points both schemes kept
+#' the level of the test similarly well for equal variances, where `"all"` had
+#' 2 to 10 percentage points more power. `"nci"` was closer to the level when
+#' the variance changed over time or between the groups without being modeled,
+#' and more powerful for positively correlated series. In weighted fits of
+#' groups whose standard errors differ severalfold `"all"` was closer to the
+#' level, and `"nci"` rejected somewhat too often. Choosing the number of
+#' joinpoints from the same data makes both slightly liberal.
+#'
+#' Kim et al. permute unweighted residuals. This package extends the test to
+#' groups with different supplied or Poisson variances: residuals are divided
+#' by their standard errors before they are permuted and multiplied by those
+#' of their new position afterwards. Exchanging the raw residuals of such
+#' groups would reject far too often.
 #'
 #' With `n` time points there are `2^n` exchanges within time points. When
 #' the groups have equal variances, exchanging every pair only mirrors the
@@ -136,7 +141,7 @@ jp_light_select <- function(x, y, S, models, method, ctrl, cand, cons,
 #'   `statistic`; with `aapc_variance = "nci"` it does.
 #' @references Kim HJ, Fay MP, Yu B, Barrett MJ, Feuer EJ (2004).
 #'   Comparability of segmented line regression models. Biometrics
-#'   60:1005-1014.
+#'   60:1005-1014. \doi{10.1111/j.0006-341X.2004.00256.x}
 #'
 #'   National Cancer Institute. Joinpoint Help System: Correlation in two
 #'   series.
@@ -263,7 +268,8 @@ jp_compare <- function(object, type = c("parallel", "coincidence"),
 
 # Permuted whitened null residuals of two groups observed at the same time
 # points, one column per data set. "nci" swaps the two residuals of each
-# time point with probability 1/2; "all" permutes over groups and time.
+# time point with probability 1/2 (Kim et al. 2004, section 2.3, for
+# unweighted residuals); "all" permutes over groups and time.
 jp_permute_pair <- function(ew, n_perm, permute) {
   n <- length(ew)
   if (permute == "all") {
