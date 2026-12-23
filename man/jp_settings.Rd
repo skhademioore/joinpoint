@@ -45,12 +45,13 @@ settings found in the dictionary. \code{jp_settings()} returns them, and
 the settings ask for age adjusted rates calculated from age specific
 counts, \code{\link[=age_adjust]{age_adjust()}} is applied first. Arguments in \code{...} replace those
 of the file. A new \code{y} drops the standard errors of the old one unless
-\code{se} is given too, and Poisson variance or a Poisson or binomial \code{family}
-uses the count and population columns.
+\code{se} is given too, and has the type that its name shows unless \code{type} is
+given. Poisson variance or a Poisson or binomial \code{family} uses the count
+and population columns.
 
-The settings are lost when rows of the data are selected, as is usual for
-attributes of data frames. Give the original object and the selected rows
-as \code{data}.
+The settings are an attribute of the data, which some operations keep and
+others, such as \code{\link[=subset]{subset()}}, drop. When they are lost, give the original
+object and the changed data as \code{data}.
 }
 \examples{
 dic <- file.path(tempdir(), "rates.dic")

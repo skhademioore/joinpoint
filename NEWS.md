@@ -1,5 +1,33 @@
 # joinpoint (development version)
 
+**Results that differ from version 0.1.0.** The reasons and the sizes of these
+changes are given further below.
+
+* Default analyses (least squares fits with empirical quantile intervals) have
+  the same estimates, intervals and p values for the selected model, with
+  three exceptions: in series of about 40 or more observations a higher
+  maximum number of joinpoints can be compared, so more joinpoints can be
+  selected (`kmax` sets it); a jump has a new interval and p value; and the
+  p value of a constant series is missing.
+* The other models of a default analysis have parametric intervals, because
+  empirical ones are calculated for the selected model only
+  (`eq_final_only = TRUE` in `jp_control()`). Their AAPC and joinpoint limits
+  change as in the next point. `model = "all"` shows them, and `jp_export()`
+  writes them by default.
+* Fits with `ci_method = "parametric"`: intervals and p values of AAPCs over
+  several segments, and limits of joinpoints.
+  `jp_control(aapc_variance = "nci", tau_limits = "nci")` gives the previous
+  ones for least squares fits with uncorrelated errors.
+* Poisson and binomial fits: standard errors, intervals and p values with
+  joinpoints, with `jump` or with `overdispersion = TRUE`.
+* `jp_compare()`: p values of the tests, and the comparison of AAPCs.
+* Fits with `jump` or a comparability ratio, with
+  `autocorrelation = "estimate"`, or with autocorrelated errors in unevenly
+  spaced series.
+* Error bars of observed values calculated from counts, in `autoplot()`.
+
+**New features and changes**
+
 * `jp_survival()` fits joinpoint models to the survival of patients by year of
   diagnosis, from life tables (Yu et al. 2009): cause specific or all cause
   survival, or relative survival with the expected survival given. It
@@ -49,8 +77,9 @@
   run again. In simulations with 12 to 40 observations, 95% intervals of the
   segment trends covered 57% to 94% of the time before (80% on average) and
   cover 89% to 100% now (94% on average). Estimates, the selected number of
-  joinpoints, the likelihood ratio test, joinpoint intervals, fits without
-  joinpoints and least squares fits do not change. A segment with fewer than
+  joinpoints, the likelihood ratio test, fits without joinpoints and least
+  squares fits do not change; joinpoint intervals change only in where their
+  limits are located (see below). A segment with fewer than
   two observations beside its joinpoints has no interval, as in least
   squares fits.
 * Poisson and binomial fits with an estimated dispersion
@@ -160,14 +189,15 @@
   2017). The standard error of version 0.1.0 was too large for the whole
   series, often two to three times, and could be too small for a shorter
   range around a joinpoint. Results change for least squares fits with
-  `ci_method = "parametric"`, for `aapc(ranges = )` and for models without
-  empirical intervals, whenever a range spans more than one segment: AAPCs
-  over the whole series get much narrower intervals and more of them differ
-  significantly from zero; AAPCs over a short range around a joinpoint can get
-  wider ones. In a jump model whose jump cannot be separated from a joinpoint
+  `ci_method = "parametric"`, for `aapc(ranges = )` and, in default fits, for
+  the models that were not selected, whenever a range spans more than one
+  segment: AAPCs over the whole series get much narrower intervals and more of
+  them differ significantly from zero; AAPCs over a short range around a
+  joinpoint can get wider ones. In a jump model whose jump cannot be separated from a joinpoint
   next to it, the AAPC across the jump, like the jump itself, has no
-  interval. Estimates, empirical quantile intervals (the default), AAPCs
-  inside one segment, APCs and joinpoints do not change.
+  interval. Estimates, empirical quantile intervals (the default for the
+  selected model), AAPCs inside one segment, APCs and joinpoints do not
+  change.
   `jp_control(aapc_variance = "nci")` gives the interval of
   Clegg et al. (2009) used by the NCI Joinpoint program and by version 0.1.0:
   segment lengths taken as known, normal quantiles. It also takes the slopes
@@ -215,11 +245,12 @@
   change between two observations the 95% interval covered 4 to 93% before
   and covers 92 to 99% now. Results change for fits with
   `ci_method = "parametric"`, including Poisson and binomial fits, unless
-  `continuous = TRUE`: each limit moves outward by up to one grid step, so the
+  `continuous = TRUE`, and in default fits for the models that were not
+  selected: each limit moves outward by up to one grid step, so the
   intervals are usually about one step wider in all and their limits are no
-  longer whole years. Joinpoints, empirical quantile intervals (the default)
-  and all other results do not change. `jp_control(tau_limits = "nci")` gives
-  the previous limits.
+  longer whole years. Joinpoints, empirical quantile intervals (the default
+  for the selected model) and all other results do not change.
+  `jp_control(tau_limits = "nci")` gives the previous limits.
 * `read_seerstat()` reads data exported from SEER*Stat with their dictionary
   (`.dic`): labels, missing codes, thousands separators, footnote symbols,
   quoted and compressed files. It recognizes the time, the rate, its standard
@@ -249,7 +280,7 @@
 * The time budget of `jp_control()` estimates the computing time of a search
   much more closely, so fewer analyses have their recommended maximum number
   of joinpoints lowered: a default analysis of 99 points now compares up to 4
-  joinpoints instead of 3. The message reports the estimated time and how to
+  joinpoints instead of 3, and can select more. The message reports the estimated time and how to
   override the budget. The estimate does not depend on the speed of the
   computer, so the same call compares the same models everywhere.
 * `jp_control(cores = )` fits the series given by `by` in several processes,
@@ -315,6 +346,29 @@
   more than five give a warning. The help page describes when the intervals
   fail. `autoplot()`, `jp_table()`, `jp_save()`, `jp_export()` and
   `jp_interactive()` accept the result.
+* The p value of the APC and AAPC of a constant series is missing (`NA`). The
+  trend and its standard error are both zero, so there is nothing to test.
+  Version 0.1.0 gave 1, `NA` or `NaN`, depending on rounding.
+* `autoplot(error_bars = TRUE)` draws exact Poisson limits for counts given as
+  the response, and exact Poisson or binomial limits for all rates,
+  proportions and percents calculated from counts. Version 0.1.0 used 1.96
+  standard errors for some of them, which gave limits below zero for small
+  counts.
+* `jp_export()` treats `prefix` as a name only. In version 0.1.0 an export with
+  brackets or stars in its prefix, such as `A[1]`, could delete a file of
+  another export, `A1`, and keep its own outdated one.
+* `jp_export()` writes a supplied covariance matrix in the order of the
+  exported observations, so that the two files belong together. In version
+  0.1.0 they did not when the input was not sorted by time.
+* `jp_export()` keeps quotes inside labels, and its run summary has all digits
+  of the settings and those of a comparison, projection or clustering.
+* `jp_save()` and `jp_report()` accept file names with a percent sign. Before,
+  `%d` in the name of a figure was replaced by a page number, and such a report
+  could not be rendered.
+* Fits with a supplied covariance matrix are described as such by `print()`
+  and `jp_report()`, not as fits with constant variance. Tables and reports
+  of fits without an AAPC no longer name one, and `plot_models()` names the
+  test or rule that selected the model when it was not a criterion.
 * `jp_excluded()` compares the observations left out of a fit with `exclude`
   with the values expected from the trend of the others: the difference in
   percent and a prediction interval, and for rates calculated from counts the

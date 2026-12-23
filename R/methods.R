@@ -94,6 +94,10 @@ jp_no_dots <- function(...) {
 #' estimable, or when the range includes a jump that cannot be separated from
 #' a joinpoint next to it.
 #'
+#' The trend of a constant series is zero with a standard error of zero.
+#' There is nothing to test it against, so its p value is missing (`NA`), with
+#' parametric and empirical intervals, and it is not marked as significant.
+#'
 #' The parametric intervals of `joinpoints()` hold for all joinpoints of the
 #' model together, and their limits usually lie between two grid points; see
 #' `tau_interval` and `tau_limits` in [jp_control()].
@@ -313,6 +317,7 @@ model_estimates <- function(object, model = "final") {
       est <- c(est, mm$coef[en])
       se <- c(se, sqrt(diag(V))[2L * (k + 1L) + seq_along(en)])
       tt <- est / se
+      tt[jp_untested_par(mm, est, se)] <- NA_real_
       out <- data.frame(
         parameter = lab, estimate = est, se = se, statistic = tt,
         p_value = if (mm$df > 0) 2 * stats::pt(-abs(tt), mm$df) else NA_real_,
@@ -321,6 +326,18 @@ model_estimates <- function(object, model = "final") {
       cbind(jp_model_cols(f, mm), out)
     }))
   }, model)
+}
+
+# Parameters of model_estimates() without a test: zero divided by zero, and
+# slopes and slope changes that are rounding error (see jp_untested()).
+jp_untested_par <- function(m, est, se) {
+  k <- m$k
+  tol <- jp_slope_tol(m, m$x, seq_len(k + 1L))
+  if (k) tol <- c(tol, tol[-1L] + tol[-(k + 1L)])
+  at <- k + 1L + seq_along(tol)
+  out <- est == 0 & se == 0
+  out[at] <- jp_untested(est[at], se[at], tol)
+  out %in% TRUE
 }
 
 #' Observed and modeled values
@@ -607,8 +624,9 @@ print.joinpoint <- function(x, digits = 3, ...) {
   nm <- jp_stat_names(s$interval, s$log, s$family)
   cat("Joinpoint regression (", switch(s$family,
     gaussian = paste0(if (s$log) "log-linear" else "linear", " model, ",
-                      s$variance, " variance",
-                      if (isTRUE(s$known_variance)) " (known)"),
+                      if (is.null(s$vcov)) paste(s$variance, "variance") else {
+                        "supplied covariance matrix"
+                      }, if (isTRUE(s$known_variance)) " (known)"),
     poisson = "Poisson regression, log link",
     binomial = "binomial regression, logit link"), ")\n", sep = "")
   cat("Model selection: ", toupper(s$method), "; confidence intervals: ",
@@ -658,7 +676,7 @@ print.joinpoint <- function(x, digits = 3, ...) {
     for (nt in f$notes) cat("  Note: ", nt, "\n", sep = "")
   }
   ctl <- s$control
-  if (ctl$alpha_apc == ctl$alpha_aapc) {
+  if (ctl$alpha_apc == ctl$alpha_aapc || is.null(aapc(x))) {
     cat("\n* Significantly different from zero at alpha = ",
         ctl$alpha_apc, ".\n", sep = "")
   } else {
@@ -701,7 +719,7 @@ print.summary.joinpoint <- function(x, ...) {
 #' Publication table of trends
 #'
 #' Formats the APCs of the segments (slopes for linear models) and the
-#' AAPCs (AACs) of the final, or a given, model as a character table with
+#' AAPCs (AACs) of the final, or a given, model as a table of text with
 #' estimates, confidence intervals and p values, ready for
 #' `knitr::kable()` or other table packages. With `model = "all"`, the
 #' columns `Model` (number of joinpoints) and `Final` identify the model of
@@ -713,7 +731,9 @@ print.summary.joinpoint <- function(x, ...) {
 #'   (for which `model` and `aapc` are not used).
 #' @param digits Decimals of estimates and confidence limits.
 #' @param aapc Append the AAPC rows.
-#' @return A data frame of character columns.
+#' @return A data frame. The trend, period, estimates and p values are
+#'   character columns; the by-variables keep their type and `Model` is a
+#'   number.
 #' @export
 #' @examples
 #' tb <- subset(us_mortality, cause == "Tuberculosis")
@@ -751,7 +771,9 @@ jp_table <- function(object, model = "final", digits = 2, aapc = TRUE) {
   )
   if (aapc) {
     b <- aapc(object, model)
-    if (!is.null(b)) {
+    # Without a range there is no AAPC, and the heading does not name one.
+    aapc <- !is.null(b)
+    if (aapc) {
       out <- rbind(out, data.frame(
         b[keys], id(b), Trend = nm$aapc_abbr,
         Period = paste0(format(b$start), "-", format(b$end)),

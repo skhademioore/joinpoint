@@ -140,13 +140,17 @@ jp_nci_estimates <- function(f, m) {
     sqrt(V[a, a] + V[b, b] - 2 * V[a, b])
   }, numeric(1))
   p <- function(t) if (m$df > 0) 2 * stats::pt(-abs(t), m$df) else NA_real_
+  # The parameters in the order of model_estimates().
+  est <- c(m$intercepts, m$slopes, chg)
+  none <- jp_untested_par(m, est, c(m$se_intercepts, m$se_slopes, se_chg))
+  test <- ifelse(none, NA_real_, est / c(m$se_intercepts, m$se_slopes, se_chg))
   df <- jp_resid_df(m)
   vi <- V[cbind(i, i)]
   vs <- V[cbind(i + 1L, i + 1L)]
   cv <- V[cbind(i, i + 1L)]
-  t_int <- m$intercepts / m$se_intercepts
-  t_slope <- m$slopes / m$se_slopes
-  t_chg <- first(chg / se_chg)
+  t_int <- test[seq_len(n_seg)]
+  t_slope <- test[n_seg + seq_len(n_seg)]
+  t_chg <- first(test[2L * n_seg + seq_len(k)])
   data.frame(
     Model = k, `#Obs` = m$n, `#Param` = m$n - df, DF = df, SSE = m$sse,
     MSE = if (df > 0) m$sse / df else NA_real_,

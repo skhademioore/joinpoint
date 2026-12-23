@@ -62,8 +62,12 @@ The independent variable is the last table variable based on a year (or
 whose labels are all numbers), the other table variables are by-variables,
 and statistics are recognized by the names SEER*Stat gives them: the
 dependent variable is the first of the age adjusted rate, crude rate,
-proportion, percent and count, with the standard error when it was
-exported. Other roles are given in \code{\link[=jp_run]{jp_run()}}.
+proportion, percent and count, with its standard error when it was
+exported. A column \verb{Crude Rate Standard Error} belongs to the crude rate
+only; a column \verb{Standard Error} is used when the file has one rate,
+proportion or percent without a standard error of its own. When none
+belongs to the dependent variable a message says so and none is used.
+Other roles are given in \code{\link[=jp_run]{jp_run()}}.
 
 Joinpoint settings in the section \verb{[Session Options]}, such as
 \verb{Maximum joinpoints} or \verb{Model selection method}, become arguments of

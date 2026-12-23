@@ -8,7 +8,7 @@ test_that("an exactly zero trend is not significant", {
   for (lg in c(TRUE, FALSE)) {
     f <- joinpoint(data.frame(x = 1:12, y = if (lg) 1 else 0), x, y, log = lg,
                    kmax = 0, control = jp_control(n_resample = 50))
-    expect_equal(c(apc(f)$p_value, aapc(f)$p_value), c(1, 1))
+    expect_equal(c(apc(f)$p_value, aapc(f)$p_value), c(NA_real_, NA_real_))
     expect_false(apc(f)$significant)
   }
   expect_equal(joinpoint:::jp_eq_pvalue(c(-1, 0, 0, 1)), 1)

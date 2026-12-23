@@ -63,6 +63,10 @@ of the rate. The interval is missing when the segment at either end is not
 estimable, or when the range includes a jump that cannot be separated from
 a joinpoint next to it.
 
+The trend of a constant series is zero with a standard error of zero.
+There is nothing to test it against, so its p value is missing (\code{NA}), with
+parametric and empirical intervals, and it is not marked as significant.
+
 The parametric intervals of \code{joinpoints()} hold for all joinpoints of the
 model together, and their limits usually lie between two grid points; see
 \code{tau_interval} and \code{tau_limits} in \code{\link[=jp_control]{jp_control()}}.

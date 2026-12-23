@@ -7,7 +7,14 @@
 #' search limits), coefficient covariances, jump estimates, pairwise and
 #' AAPC comparisons, projections, clustering tables, skipped cohorts, the centered
 #' covariate design, a supplied covariance matrix and every setting of the
-#' run. `saveRDS()` keeps the complete fitted object.
+#' run, including those of the comparison (named `comparison_...`), the
+#' projection (`projection_...`) and the clustering (`cluster_...`).
+#' `saveRDS()` keeps the complete fitted object.
+#'
+#' The rows and columns of the supplied covariance matrix are in the order of
+#' the observations of the final model in `Data`, excluded ones included,
+#' whatever their order in the input. The two files can be used together to
+#' fit the model again.
 #'
 #' The files of an earlier export to the same directory with the same
 #' prefix that this export does not write (tables that do not apply to this
@@ -34,7 +41,8 @@
 #'   observations are found in `Model.Estimates` only.
 #' * `Model.Selection` holds the sequence of tests for the permutation test
 #'   and the criteria of every model for the other methods. The number of
-#'   permutations includes the observed data. The modified BIC, the weighted
+#'   permutations includes the observed data, except for a test that stopped
+#'   early, where it is the number of simulated data sets. The modified BIC, the weighted
 #'   BIC of `method = "wbic_alt"` and the measures of the data dependent
 #'   selection have no known column.
 #'
@@ -217,7 +225,8 @@ jp_export <- function(object, dir, prefix = "joinpoint",
   }
   path_of <- function(names) file.path(dir, paste0(stem, ".", names, ".txt"))
   stale <- path_of(names(tables)[empty])
-  unlink(stale[file.exists(stale)])
+  # A prefix with brackets or stars is a name, not a pattern for other files.
+  unlink(path.expand(stale[file.exists(stale)]), expand = FALSE)
   tables <- tables[!empty]
   paths <- path_of(names(tables))
   eol <- switch(eol, unix = "\n", windows = "\r\n",
@@ -238,7 +247,7 @@ jp_write_text <- function(tab, path, sep, missing, eol, dec) {
   con <- file(path, "wb")
   on.exit(close(con))
   utils::write.table(tab, con, sep = sep, row.names = FALSE, quote = TRUE,
-                     na = missing, eol = eol, dec = dec)
+                     na = missing, eol = eol, dec = dec, qmethod = "double")
 }
 
 # Rounds the statistics of a table, but not values of the time variable.
@@ -259,16 +268,21 @@ jp_export_tables <- function(object, model, comparison, cluster,
   ms <- model_selection(object)
   s <- object$settings
   s$control$eq_support <- jp_eq_support(s$control)
+  # The variance option is not used with a supplied covariance matrix.
+  if (!is.null(s$vcov)) s$variance <- "supplied covariance"
   flat <- c(list(by = object$by), s[setdiff(names(s), c("control", "vcov"))],
             s$control,
+            jp_step_settings("comparison", attr(comparison, "settings")),
+            jp_step_settings("projection", if (!is.null(projection)) {
+              how <- attributes(projection)[c("trend", "last", "level", "model")]
+              if (!identical(how$trend, "average")) how["last"] <- list(NULL)
+              how
+            }),
+            jp_step_settings("cluster", cluster$settings),
             list(package_version = as.character(utils::packageVersion("joinpoint"))))
   settings <- data.frame(
     setting = names(flat),
-    value = vapply(flat, function(v) {
-      if (inherits(v, "formula")) {
-        paste(deparse(v), collapse = " ")
-      } else if (is.null(v)) "" else paste(format(unlist(v)), collapse = " ")
-    }, character(1))
+    value = vapply(flat, jp_setting_text, character(1))
   )
   covariance <- jp_collect(object, function(f, m) {
     ms <- if (is.null(m)) f$models else list(m)
@@ -304,7 +318,52 @@ jp_export_tables <- function(object, model, comparison, cluster,
         data.frame(x = f$data$x, f$covariates, check.names = FALSE)
       }
     }),
-    Supplied.Covariance = if (!is.null(s$vcov)) as.data.frame(s$vcov),
+    Supplied.Covariance = jp_export_vcov(object),
     Run.Summary = settings
   )
+}
+
+# Settings of a comparison, projection or clustering, named after the step so
+# that they stay apart from those of the fit.
+jp_step_settings <- function(step, settings) {
+  if (length(settings)) names(settings) <- paste0(step, "_", names(settings))
+  settings
+}
+
+# A setting as text. Numbers have as many digits as they need to be read back
+# unchanged.
+jp_setting_text <- function(v) {
+  if (is.null(v)) return("")
+  if (inherits(v, "formula")) return(paste(deparse(v), collapse = " "))
+  if (is.list(v)) {
+    # Several ranges, or the groupings of a clustering.
+    return(if (all(vapply(v, is.numeric, logical(1)))) {
+      paste(vapply(v, jp_setting_text, character(1)), collapse = "; ")
+    } else {
+      paste(trimws(deparse(v, width.cutoff = 500L)), collapse = " ")
+    })
+  }
+  txt <- as.character(v)
+  if (is.double(v)) {
+    ok <- is.finite(v)
+    txt[ok] <- formatC(v[ok], digits = 15, format = "g", width = 1)
+    long <- ok
+    long[ok] <- as.numeric(txt[ok]) != v[ok]
+    txt[long] <- formatC(v[long], digits = 17, format = "g", width = 1)
+  }
+  if (!is.null(names(v))) txt <- paste0(names(v), "=", txt)
+  paste(txt, collapse = " ")
+}
+
+# The supplied covariance in the order of the exported observations: the
+# input can have another order, and rows that belong to no fitted cohort.
+jp_export_vcov <- function(object) {
+  V <- object$settings$vcov
+  if (is.null(V)) {
+    return(NULL)
+  }
+  i <- unlist(lapply(object$fits, function(f) f$data$row))
+  V <- V[i, i, drop = FALSE]
+  dimnames(V) <- list(NULL, paste0("V", seq_along(i)))
+  as.data.frame(V)
 }

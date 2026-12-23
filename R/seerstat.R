@@ -38,8 +38,12 @@
 #' whose labels are all numbers), the other table variables are by-variables,
 #' and statistics are recognized by the names SEER*Stat gives them: the
 #' dependent variable is the first of the age adjusted rate, crude rate,
-#' proportion, percent and count, with the standard error when it was
-#' exported. Other roles are given in [jp_run()].
+#' proportion, percent and count, with its standard error when it was
+#' exported. A column `Crude Rate Standard Error` belongs to the crude rate
+#' only; a column `Standard Error` is used when the file has one rate,
+#' proportion or percent without a standard error of its own. When none
+#' belongs to the dependent variable a message says so and none is used.
+#' Other roles are given in [jp_run()].
 #'
 #' Joinpoint settings in the section `[Session Options]`, such as
 #' `Maximum joinpoints` or `Model selection method`, become arguments of
@@ -126,6 +130,7 @@ read_seerstat <- function(file, data_file = NULL, labels = TRUE,
   raw <- jp_read_delimited(jp_read_text(data_file, encoding), vars$name,
                            layout, data_file)
   columns <- jp_dic_columns(raw, vars, dic, layout)
+  vars$stat <- is.na(vars$dimension) & !vars$name %in% columns$labelled
   roles <- jp_dic_roles(vars, columns, case_listing = identical(
     tolower(dic$session$type %||% ""), "case listing"
   ))
@@ -202,6 +207,9 @@ jp_read_text <- function(file, encoding = "auto") {
   }
   if (encoding == "auto" && !is.null(utf16)) {
     txt <- iconv(list(b[-(1:2)]), utf16, "UTF-8")
+  } else if (grepl("^(UTF-?(16|32)|UCS-?[24])", encoding, ignore.case = TRUE)) {
+    # Every second byte of plain text is zero in these encodings.
+    txt <- sub("^\ufeff", "", iconv(list(b), encoding, "UTF-8"))
   } else {
     if (starts(0xef, 0xbb, 0xbf)) {
       b <- b[-(1:3)]
@@ -578,6 +586,44 @@ jp_statistic_type <- function(name) {
   ifelse(grepl("count$", n), "count", NA_character_))))))
 }
 
+# What a rate or a standard error is about: its name without the words that
+# do not tell statistics apart.
+jp_statistic_key <- function(name) {
+  n <- gsub("[^a-z0-9]+", " ", tolower(name))
+  n <- gsub("\\b(standard errors?|rates?|of|the|for)\\b", " ", n, perl = TRUE)
+  trimws(gsub(" +", " ", n))
+}
+
+# The column with the standard errors of the statistic `y`, or NULL when none
+# or more than one can be meant. A column that names a statistic belongs to it
+# alone. One that names none ("Standard Error") belongs to the only rate,
+# proportion or percent without a column of its own.
+jp_dic_se <- function(y, vars) {
+  low <- tolower(vars$label)
+  key <- jp_statistic_key(vars$label)
+  is_se <- vars$stat & grepl("standard error", low)
+  st <- jp_statistic_type(vars$label)
+  response <- vars$stat & st %in% c("rate", "crude_rate", "proportion",
+                                    "percent")
+  i <- match(y, vars$name)
+  one <- function(hit) if (sum(hit) == 1L) vars$name[hit]
+  named <- is_se & nzchar(key) & key == key[i]
+  if (any(named)) return(if (sum(response & key == key[i]) < 2L) one(named))
+  if (!response[i]) return(NULL)
+  open <- response & !key %in% key[is_se & nzchar(key)]
+  # "Standard Error (Delay)" with one delay adjusted rate.
+  late <- grepl("delay", low)
+  if (late[i] && any(is_se & key == "delay")) {
+    return(if (sum(open & late) == 1L) one(is_se & key == "delay"))
+  }
+  if (any(is_se & key == "delay") && sum(open & late) == 1L) {
+    open <- open & !late
+  }
+  plain <- is_se & key == "" &
+    (st[i] %in% c("rate", "crude_rate") | !grepl("rate", low))
+  if (sum(open) == 1L && open[i]) one(plain)
+}
+
 jp_dic_roles <- function(vars, columns, case_listing = FALSE) {
   if (case_listing) {
     message("The file is a case listing, not a table of rates or counts; ",
@@ -588,7 +634,7 @@ jp_dic_roles <- function(vars, columns, case_listing = FALSE) {
   name <- vars$name
   low <- tolower(name)
   table_var <- !is.na(vars$dimension) | name %in% columns$labelled
-  stat <- !table_var
+  stat <- vars$stat
   single <- vapply(name, function(nm) any(!is.na(columns$number[[nm]])),
                    logical(1))
   all_num <- vapply(name, function(nm) {
@@ -608,7 +654,6 @@ jp_dic_roles <- function(vars, columns, case_listing = FALSE) {
     hit <- which(stat & grepl(pattern, low) & delayed == delay)
     if (length(hit)) name[hit[1L]]
   }
-  r$se <- first("standard error")
   r$count <- first("^count")
   r$standard <- first("standard pop")
   r$population <- first("^population")
@@ -624,8 +669,9 @@ jp_dic_roles <- function(vars, columns, case_listing = FALSE) {
   delay <- which(stat & st %in% c("rate", "crude_rate") & delayed)
   if (length(delay)) {
     r$delay <- name[delay[1L]]
-    r$delay_se <- first("standard error", delay = TRUE)
+    r$delay_se <- jp_dic_se(r$delay, vars)
   }
+  r$se <- if (!is.null(r$y)) jp_dic_se(r$y, vars)
   if (!is.null(r$standard)) {
     hit <- which(table_var & !name %in% r$x & grepl("^\\s*age", low))
     if (length(hit)) r$age <- name[hit[1L]]
@@ -816,17 +862,19 @@ jp_dic_response <- function(o, roles, vars, num, word, note) {
   delay <- word("delaytype", list(delay = "delay", nondelay = "nondelay",
                                   both = "both"))
   per <- num("ratespern") %||% num("ratesascasesper")
+  if (!is.null(per) && per <= 0) {
+    note(if (is.null(o$ratespern)) "ratesascasesper" else "ratespern",
+         "must be positive", TRUE)
+    per <- NULL
+  }
   out <- list(adjust = NULL, read = c("heterrorvariablelocation",
                                       "ratespern", "ratesascasesper"))
   a <- list()
   y <- roles$y
-  se <- roles$se
   st <- jp_statistic_type(vars$label)
   if (!is.null(roles$delay)) {
     if (identical(delay, "delay") || (is.null(y) && is.null(delay))) {
       y <- roles$delay
-      se <- roles$delay_se %||%
-        if (is.null(roles$y)) roles$se
     } else {
       if (identical(delay, "both")) {
         note("delaytype", paste0("only the unadjusted rate is set up; fit ",
@@ -844,9 +892,12 @@ jp_dic_response <- function(o, roles, vars, num, word, note) {
   # A requested type chooses among the statistics of the file.
   if (!is.null(type_set) && !is.null(y) &&
       !identical(run, "calculated")) {
-    hit <- vars$name[st %in% type_set]
-    if (length(hit) && !y %in% hit) {
-      y <- hit[1L]
+    late <- grepl("delay", tolower(vars$label))
+    i <- match(y, vars$name)
+    hit <- which(vars$stat & st %in% type_set)
+    hit <- c(hit[late[hit] == late[i]], hit[late[hit] != late[i]])
+    if (length(hit) && !i %in% hit) {
+      y <- vars$name[hit[1L]]
     }
   }
   if (is.null(run)) {
@@ -881,21 +932,28 @@ jp_dic_response <- function(o, roles, vars, num, word, note) {
       a$population <- roles$population
       a$type <- type_set %||% "crude_rate"
     }
-    if (a$type %in% c("rate", "crude_rate")) a$rate_per <- per
   } else {
-    if (is.null(y) || identical(type_set, "count")) {
-      y <- roles$count
-      se <- NULL
-    }
+    if (is.null(y) || identical(type_set, "count")) y <- roles$count
     if (is.null(y)) {
       message("No dependent variable was recognized; give it as `y`.")
     } else {
       a$y <- y
-      a$type <- type_set %||%
-        stats::na.omit(c(st[match(y, vars$name)], "other"))[1L]
-      a$se <- se
+      own <- st[match(y, vars$name)]
+      # A column named only "Rate" can hold any kind of rate; otherwise the
+      # values are of the kind that their name says.
+      if (!is.null(type_set) && !identical(own, type_set) && !is.na(own) &&
+          !(type_set == "crude_rate" &&
+            jp_statistic_key(vars$label[match(y, vars$name)]) == "")) {
+        note("dependentvariabletype", paste0(
+          "the file has no such column; `", y, "` is used"), TRUE)
+        type_set <- NULL
+      }
+      a$type <- type_set %||% stats::na.omit(c(own, "other"))[1L]
+      a$se <- jp_dic_se(y, vars)
     }
   }
+  # Rates in the file and rates calculated from its counts have this unit.
+  a$rate_per <- per
   # An age variable that is not adjusted for separates cohorts.
   if (is.null(out$adjust) && !is.null(roles$age)) {
     a$by <- unique(c(roles$by, roles$age))
@@ -930,10 +988,22 @@ jp_dic_response <- function(o, roles, vars, num, word, note) {
         a$population <- roles$population
       }
     } else {
-      note("heterror", "the file lacks the columns this needs", TRUE)
+      note("heterror", if (het == "se" && !is.null(a$y)) {
+        paste0("no column holds the standard errors of `", a$y, "`")
+      } else {
+        "the file lacks the columns this needs"
+      }, TRUE)
     }
-  } else if (!is.null(loc)) {
-    note("heterrorvariablelocation", "no error option is given")
+  } else {
+    if (!is.null(loc)) {
+      note("heterrorvariablelocation", "no error option is given")
+    }
+    other <- vars$name[vars$stat & grepl("standard error", tolower(vars$label))]
+    if (!is.null(a$y) && is.null(a$se) && length(other)) {
+      message("No standard error is used: it is not clear that `",
+              paste(other, collapse = "`, `"), "` belongs to `", a$y,
+              "`. Give it as `se` in jp_run() if it does.")
+    }
   }
   out$arguments <- a
   out

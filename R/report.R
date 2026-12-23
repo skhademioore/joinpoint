@@ -152,13 +152,26 @@ jp_save_table <- function(x, file, ext, title, note, digits, label) {
   file
 }
 
+# Graphics devices replace "%d" in a file name by the page number, so a name
+# with a percent sign is written under another one and then copied.
+jp_ggsave <- function(file, x, ext, ...) {
+  if (!grepl("%", file, fixed = TRUE)) {
+    return(ggplot2::ggsave(file, x, ..., bg = "white"))
+  }
+  tmp <- tempfile("figure", fileext = paste0(".", ext))
+  on.exit(unlink(tmp))
+  ggplot2::ggsave(tmp, x, ..., bg = "white")
+  if (!file.copy(tmp, file, overwrite = TRUE)) {
+    stop("Cannot write ", file, ".", call. = FALSE)
+  }
+}
+
 jp_save_figure <- function(x, file, ext, title, note, width, height, dpi,
                            label) {
   img <- c("png", "pdf", "svg", "jpeg", "jpg", "tiff", "tif", "bmp", "eps",
            "ps")
   if (ext %in% img) {
-    ggplot2::ggsave(file, x, width = width, height = height, dpi = dpi,
-                    bg = "white")
+    jp_ggsave(file, x, ext, width = width, height = height, dpi = dpi)
   } else if (ext == "tex") {
     pdf <- sub("\\.[^.]*$", ".pdf", file)
     if (grepl("[{}%#&~^$\\\\]", basename(pdf), perl = TRUE)) {
@@ -185,8 +198,7 @@ jp_save_figure <- function(x, file, ext, title, note, width, height, dpi,
       on.exit(unlink(p), add = TRUE)
       p
     }
-    ggplot2::ggsave(png, x, width = width, height = height, dpi = dpi,
-                    bg = "white")
+    jp_ggsave(png, x, "png", width = width, height = height, dpi = dpi)
     # The destination in angle brackets may contain spaces.
     md <- c(paste0("![", jp_md_escape(title %||% ""), "](<",
                    if (ext == "md") basename(png) else png, ">)"),
@@ -199,6 +211,11 @@ jp_save_figure <- function(x, file, ext, title, note, width, height, dpi,
   file
 }
 
+# Names of columns of p values, also those of the tidy() methods.
+jp_is_p <- function(name) {
+  name %in% c("p", "p_value", "p_unadjusted", "p.value", "adj.p.value")
+}
+
 # Numeric columns rounded to `digits` decimals, p values to `digits`
 # significant digits, for delimited files.
 jp_round_table <- function(x, digits) {
@@ -207,7 +224,7 @@ jp_round_table <- function(x, digits) {
   for (j in seq_along(x)) {
     v <- x[[j]]
     if (is.numeric(v) && !all(is.na(v) | v == round(v))) {
-      pv <- grepl("^p(_value|_unadjusted)?$", names(x)[j])
+      pv <- jp_is_p(names(x)[j])
       x[[j]] <- if (pv) signif(v, digits) else round(v, digits)
     }
   }
@@ -223,7 +240,7 @@ jp_format_table <- function(x, digits) {
   for (j in seq_along(x)) {
     v <- x[[j]]
     if (is.numeric(v)) {
-      pv <- grepl("^p(_value|_unadjusted)?$", names(x)[j])
+      pv <- jp_is_p(names(x)[j])
       out <- if (pv) {
         ifelse(v < 0.001, "< 0.001", formatC(v, digits = 3, format = "f"))
       } else if (all(is.na(v) | v == round(v))) {
@@ -444,7 +461,9 @@ jp_report <- function(object, file, title = "Joinpoint regression analysis",
   # The document is made in a temporary folder under the name of the output,
   # so that the figures of Markdown and LaTeX reports are referenced by
   # relative paths (<name>_files/...) and can be moved with the report.
-  stem <- sub("\\.[^.]*$", "", basename(out))
+  # Graphics devices take a percent sign in a figure path as a page number.
+  stem <- gsub("%", "_", sub("\\.[^.]*$", "", basename(out)), fixed = TRUE)
+  made <- file.path(wd, paste0(stem, ".", ext))
   saveRDS(object, file.path(wd, "joinpoint-fit.rds"))
   src <- file.path(wd, paste0(stem, ".Rmd"))
   writeLines(jp_report_source(object, "joinpoint-fit.rds", title, author,
@@ -467,7 +486,7 @@ jp_report <- function(object, file, title = "Joinpoint regression analysis",
     paste0("rmarkdown::find_pandoc(dir = ", q(rmarkdown::find_pandoc()$dir),
            ")"),
     paste0("rmarkdown::render(", q(src), ", output_format = ", of,
-           ", output_file = ", q(basename(out)), ", quiet = ",
+           ", output_file = ", q(basename(made)), ", quiet = ",
            q(isTRUE(quiet)), ")")
   ), script, useBytes = TRUE)
   log <- file.path(wd, "render.log")
@@ -476,7 +495,6 @@ jp_report <- function(object, file, title = "Joinpoint regression analysis",
                       "--no-init-file", shQuote(script)),
                     stdout = if (isTRUE(quiet)) log else "",
                     stderr = if (isTRUE(quiet)) log else "")
-  made <- file.path(wd, basename(out))
   if (!identical(as.integer(status), 0L) || !file.exists(made)) {
     msg <- if (file.exists(log)) utils::tail(readLines(log), 12L) else ""
     stop("The report could not be rendered",
@@ -508,8 +526,8 @@ jp_r_str <- function(v) paste(deparse(as.character(v)), collapse = "")
 jp_level <- function(alpha) paste0(format(100 * (1 - alpha), digits = 6), "%")
 
 # Description of the confidence levels of APCs and AAPCs.
-jp_levels_text <- function(ctl, nm) {
-  if (ctl$alpha_apc == ctl$alpha_aapc) {
+jp_levels_text <- function(ctl, nm, aapc = TRUE) {
+  if (!aapc || ctl$alpha_apc == ctl$alpha_aapc) {
     paste0("with ", jp_level(ctl$alpha_apc), " confidence intervals")
   } else {
     paste0("with ", jp_level(ctl$alpha_apc), " confidence intervals for the ",
@@ -584,6 +602,8 @@ jp_report_source <- function(object, rds, title, author, model, plots,
   req <- lapply(fits, jp_pick, model = model)
   ks <- vapply(req, `[[`, numeric(1), "k")
   sel <- vapply(fits, `[[`, numeric(1), "k_selected")
+  # Without a range there is no AAPC to describe.
+  has_aapc <- !is.null(aapc(object, model))
   cim <- unique(vapply(req, function(m) m$ci_method %||% s$ci_method, ""))
   yaml <- if (quarto) {
     c("---", paste("title:", jp_yaml_str(title)),
@@ -637,7 +657,10 @@ jp_report_source <- function(object, rds, title, author, model, plots,
                    lrt = "the Monte Carlo likelihood ratio test")
   model_txt <- switch(s$family,
     gaussian = paste0("a ", if (s$log) "log-linear" else "linear",
-                      " joinpoint model with ", s$variance, " variance"),
+                      " joinpoint model with ",
+                      if (is.null(s$vcov)) paste(s$variance, "variance") else {
+                        "a supplied covariance matrix of the observations"
+                      }),
     poisson = "a Poisson joinpoint regression with log link",
     binomial = "a logistic joinpoint regression"
   )
@@ -660,7 +683,7 @@ jp_report_source <- function(object, rds, title, author, model, plots,
              ", as requested.")
     },
     " The tables give ", ci_txt, " confidence intervals at the ",
-    if (ctl$alpha_apc == ctl$alpha_aapc) {
+    if (ctl$alpha_apc == ctl$alpha_aapc || !has_aapc) {
       paste0(jp_level(ctl$alpha_apc), " level")
     } else {
       paste0(jp_level(ctl$alpha_apc), " level for the ", nm$apc_abbr,
@@ -687,8 +710,9 @@ jp_report_source <- function(object, rds, title, author, model, plots,
     paste0("## ", nm$apc, "s"), "",
     "```{r}",
     paste0("knitr::kable(jp_table(fit", margs, "), caption = ",
-           caption(paste0(nm$apc_abbr, "s of the segments and ", nm$aapc_abbr,
-                          "s, ", jp_levels_text(ctl, nm), ".")), ")"),
+           caption(paste0(nm$apc_abbr, "s of the segments",
+                          if (has_aapc) paste0(" and ", nm$aapc_abbr, "s"),
+                          ", ", jp_levels_text(ctl, nm, has_aapc), ".")), ")"),
     "```", "",
     if (any(ks > 0)) c(
       "## Joinpoints", "",
@@ -745,9 +769,11 @@ knit_print.joinpoint <- function(x, options = NULL, ...) {
     return(knitr::normal_print(x))
   }
   nm <- jp_stat_names(x$settings$interval, x$settings$log, x$settings$family)
-  cap <- options$tab.cap %||% paste0(nm$apc_abbr, "s and ", nm$aapc_abbr, "s ",
-                                     jp_levels_text(x$settings$control, nm),
-                                     ".")
+  aapc <- !is.null(aapc(x))
+  cap <- options$tab.cap %||% paste0(
+    nm$apc_abbr, "s ", if (aapc) paste0("and ", nm$aapc_abbr, "s "),
+    jp_levels_text(x$settings$control, nm, aapc), "."
+  )
   knitr::knit_print(knitr::kable(jp_table(x), caption = cap), options = options,
                     ...)
 }

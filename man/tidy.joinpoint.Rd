@@ -40,8 +40,9 @@ with the columns \code{model} (number of joinpoints) and \code{final} in
 
 \item{conf.int}{Include the confidence limits \code{conf.low} and \code{conf.high}?}
 
-\item{conf.level}{Not needed: the limits have the level of the fit, and
-any other level is an error.}
+\item{conf.level}{Confidence level of the limits of coefficients, a number
+between 0 and 1; the default is that of the segment trends. All other
+limits have the level of the fit, and any other level is an error.}
 
 \item{...}{Not used; for a \code{jp_cluster} object, passed to the method for
 the fit of the cluster rates.}
@@ -81,7 +82,8 @@ the delta method standard error, \code{100 * exp(b)} times the standard error
 of the slope \code{b}, while the test statistic and the limits come from the
 log scale, so \code{estimate / std.error} is close to \code{statistic} but not
 equal to it. For fits with empirical quantile intervals it is the standard
-deviation of the resampled estimates and \code{statistic} is missing. Joinpoint
+deviation of the resampled estimates (percent changes for a log-linear
+model) and \code{statistic} is missing. Joinpoint
 locations have no test, and no standard error with parametric intervals.
 
 \code{glance()} gives one row per series: the number of joinpoints, \code{r.squared},

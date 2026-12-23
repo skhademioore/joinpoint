@@ -387,3 +387,225 @@ test_that("reports without tests render and state the settings", {
   jp_report(f0, file.path(dir, "t.Rmd"))
   expect_false(any(grepl("plot_selection", readLines(file.path(dir, "t.Rmd")))))
 })
+
+test_that("the prefix of an export is a name and not a pattern", {
+  f <- joinpoint(data.frame(x = 1:8, y = c(1, 8, 1, 6, 3, 11, 7, 20)), x, y,
+                 kmax = 0, ci_method = "parametric")
+  # A star is not allowed in file names on Windows.
+  prefix <- c("A[1]", if (.Platform$OS.type != "windows") "A*")
+  for (p in prefix) {
+    dir <- temp_dir()
+    old <- file.path(dir, paste0(c(p, "A1"), ".Jump.Model.txt"))
+    file.create(old)
+    jp_export(f, dir, prefix = p)
+    expect_equal(file.exists(old), c(FALSE, TRUE))
+  }
+})
+
+test_that("figures keep a percent sign in their name", {
+  g <- ggplot2::ggplot(data.frame(x = 1:3), ggplot2::aes(x, x)) +
+    ggplot2::geom_point()
+  dir <- temp_dir()
+  jp_save(g, file.path(dir, "a%d.pdf"), width = 3, height = 3)
+  jp_save(g, file.path(dir, "95% limits.pdf"), width = 3, height = 3)
+  expect_setequal(list.files(dir), c("a%d.pdf", "95% limits.pdf"))
+  skip_if_not(has_pandoc())
+  f <- joinpoint(data.frame(x = 1:8, y = c(1, 8, 1, 6, 3, 11, 7, 20)), x, y,
+                 kmax = 0, ci_method = "parametric")
+  dir <- temp_dir()
+  jp_report(f, file.path(dir, "a%d.md"), plots = "trend")
+  l <- readLines(file.path(dir, "a%d.md"))
+  figure <- regmatches(l, regexpr("[^\"(]+[.]png", l))
+  expect_gt(length(figure), 0L)
+  expect_true(all(file.exists(file.path(dir, figure))))
+})
+
+test_that("an exported covariance fits the exported observations", {
+  set.seed(4)
+  d <- expand.grid(x = 1:14, g = c("A", "B", "C"), stringsAsFactors = FALSE)
+  d$y <- exp(3 + 0.03 * d$x - 0.08 * pmax(d$x - 7, 0) * (d$g == "B") +
+               rnorm(42, 0, 0.03))
+  A <- matrix(rnorm(42^2), 42)
+  V <- (crossprod(A) / 42 + diag(seq(0.2, 6, length.out = 42))) * 0.01
+  # Shuffled rows, a cohort that cannot be fitted, a row without a cohort.
+  d$g[42] <- NA
+  d$y[d$g %in% "C"][2] <- -1
+  o <- sample(42)
+  d <- d[o, ]
+  V <- V[o, o]
+  fit <- function(data, V, ...) {
+    joinpoint(data, x, y, vcov = V, by = "g", kmax = 1, exclude = c(3, 9),
+              ci_method = "parametric", ...)
+  }
+  a <- suppressWarnings(fit(d, V))
+  expect_equal(nrow(a$skipped), 1L)
+  for (model in c("final", "all")) {
+    dir <- temp_dir()
+    jp_export(a, dir, model = model)
+    e <- utils::read.csv(file.path(dir, "joinpoint.Data.txt"))
+    e <- e[e$final, ]
+    W <- as.matrix(utils::read.csv(
+      file.path(dir, "joinpoint.Supplied.Covariance.txt")))
+    names(e)[names(e) == "observed"] <- "y"
+    b <- fit(e, W)
+    expect_equal(dim(W), c(28L, 28L))
+    expect_equal(apc(b, "all"), apc(a, "all"), ignore_attr = TRUE,
+                 tolerance = 1e-6)
+    expect_equal(model_selection(b)$criteria, model_selection(a)$criteria,
+                 ignore_attr = TRUE, tolerance = 1e-6)
+  }
+  # The same with one series.
+  one <- which(d$g %in% "A")
+  a <- joinpoint(d[one, ], x, y, vcov = V[one, one], kmax = 1,
+                 ci_method = "parametric")
+  dir <- temp_dir()
+  jp_export(a, dir, model = "final")
+  W <- as.matrix(utils::read.csv(
+    file.path(dir, "joinpoint.Supplied.Covariance.txt")))
+  k <- one[order(d$x[one])]
+  expect_equal(unname(W), unname(V[k, k]))
+})
+
+test_that("a supplied covariance is described as such", {
+  d <- data.frame(x = 1:8, y = c(1, 8, 1, 6, 3, 11, 7, 20))
+  f <- joinpoint(d, x, y, vcov = diag(c(100, 1:7)), kmax = 0,
+                 ci_method = "parametric")
+  expect_match(capture.output(print(f))[1L], "supplied covariance matrix")
+  dir <- temp_dir()
+  jp_report(f, file.path(dir, "r.Rmd"))
+  l <- readLines(file.path(dir, "r.Rmd"))
+  expect_true(any(grepl("supplied covariance matrix", l)))
+  expect_false(any(grepl("constant variance", l)))
+})
+
+test_that("the run summary repeats comparisons, projections and clusterings", {
+  summary_of <- function(...) {
+    dir <- temp_dir()
+    jp_export(..., dir = dir)
+    s <- utils::read.csv(file.path(dir, "joinpoint.Run.Summary.txt"),
+                         colClasses = "character", na.strings = character())
+    stats::setNames(s$value, s$setting)
+  }
+  d <- subset(us_mortality, cause %in% c("Cancer", "Stroke") & year >= 1985)
+  f <- joinpoint(d, year, rate, by = "cause", kmax = 0,
+                 ci_method = "parametric", control = jp_control(
+                   aapc_ranges = list(c(1985.00000001, 1995), c(1990, 1998)),
+                   alpha_apc = 0.1))
+  cc <- jp_compare(f, permute = "all", n_perm = 29, seed = 37, alpha = 0.1,
+                   p_adjust = "holm", aapc_pairs = "all")
+  p <- jp_project(f, trend = "average", last = 5, level = 0.8)
+  s <- summary_of(f, comparison = cc, projection = p)
+  expect_equal(s[["aapc_ranges"]], "1985.00000001 1995; 1990 1998")
+  expect_equal(s[["alpha_apc"]], "0.1")
+  expect_equal(s[["n_perm"]], "4499")
+  expect_equal(
+    s[paste0("comparison_", c("type", "alpha", "n_perm", "seed", "p_adjust",
+                              "permute", "aapc_pairs", "aapc_variance"))],
+    c("parallel", "0.1", "29", "37", "holm", "all", "all", "first-last"),
+    ignore_attr = TRUE)
+  expect_equal(s[paste0("projection_", c("trend", "last", "level", "model"))],
+               c("average", "5", "0.8", "final"), ignore_attr = TRUE)
+  # `last` has no meaning for the last segment.
+  s <- summary_of(f, projection = jp_project(f))
+  expect_equal(s[["projection_last"]], "")
+  expect_false(any(grepl("^(comparison|cluster)_", names(s))))
+
+  g <- expand.grid(x = 1:8, age = c("0-4", "5-9", "10-14"))
+  g$n <- 20 + g$x * as.integer(g$age)
+  g$pop <- 1000
+  g$std <- c(3, 2, 1)[as.integer(g$age)]
+  cl <- jp_cluster(g, x, n, pop, age, std, min_count = 5, kmax = 0,
+                   ci_method = "parametric",
+                   partitions = list(young = list(c("0-4", "5-9"), "10-14")))
+  s <- summary_of(cl)
+  expect_equal(
+    s[paste0("cluster_", c("count", "population", "age", "standard",
+                           "standardize", "min_count", "order", "method"))],
+    c("n", "pop", "age", "std", "original", "5", "adjacent", "wbic"),
+    ignore_attr = TRUE)
+  expect_identical(eval(str2lang(s[["cluster_partitions"]])),
+                   list(young = list(c("0-4", "5-9"), "10-14")))
+})
+
+test_that("numeric settings are written with the digits they need", {
+  v <- c(0.05, 1 / 3, 100000, 1.00000001, -Inf, NA, 0.1 + 0.2)
+  txt <- strsplit(jp_setting_text(v), " ")[[1L]]
+  expect_equal(txt[c(1, 3:6)],
+               c("0.05", "100000", "1.00000001", "-Inf", "NA"))
+  expect_identical(suppressWarnings(as.numeric(txt)), v)
+})
+
+test_that("quotes in labels are read back", {
+  lab <- "Age \"0-4\", women"
+  f <- joinpoint(data.frame(x = 1:8, y = c(1, 8, 1, 6, 3, 11, 7, 20), g = lab),
+                 x, y, by = "g", kmax = 0, ci_method = "parametric")
+  dir <- temp_dir()
+  jp_export(f, dir)
+  expect_equal(unique(utils::read.csv(
+    file.path(dir, "joinpoint.Data.txt"))$g), lab)
+})
+
+test_that("p values of tidy tables are never written as zero", {
+  t <- data.frame(term = "a", p.value = 3.5807e-72, adj.p.value = 2e-9)
+  dir <- temp_dir()
+  jp_save(t, file.path(dir, "t.csv"))
+  b <- utils::read.csv(file.path(dir, "t.csv"))
+  expect_equal(c(b$p.value / 1e-72, b$adj.p.value / 1e-9), c(3.58, 2))
+  jp_save(t, file.path(dir, "t.md"))
+  l <- readLines(file.path(dir, "t.md"))
+  expect_equal(lengths(regmatches(l[3L], gregexpr("< 0.001", l[3L]))), 2L)
+})
+
+test_that("tables and reports without an AAPC do not name one", {
+  d <- data.frame(x = 1:8, y = c(1, 8, 1, 6, 3, 11, 7, 20))
+  f <- joinpoint(d, x, y, kmax = 0, ci_method = "parametric",
+                 control = jp_control(aapc_full = FALSE, alpha_aapc = 0.1))
+  expect_null(aapc(f))
+  expect_true("APC (95% CI)" %in% names(jp_table(f)))
+  expect_false(any(grepl("AAPC", capture.output(print(f)))))
+  dir <- temp_dir()
+  jp_report(f, file.path(dir, "r.Rmd"))
+  expect_false(any(grepl("AAPC", readLines(file.path(dir, "r.Rmd")))))
+})
+
+test_that("panels of all models name the test that selected one", {
+  d <- data.frame(x = 1:10, y = c(1, 8, 1, 6, 3, 11, 7, 20, 9, 14))
+  title <- function(...) {
+    f <- suppressMessages(joinpoint(d, x, y, kmax = 1, kmin = 0,
+                                    ci_method = "parametric", ...))
+    grep("selected", levels(plot_models(f)$data$model), value = TRUE)
+  }
+  expect_match(title(method = "permutation", control = jp_control(n_perm = 19)),
+               "selected by the permutation test", fixed = TRUE)
+  expect_match(title(method = "dds"), "data dependent selection")
+  expect_match(title(), "(selected)", fixed = TRUE)
+})
+
+test_that("error bars of values from counts are exact", {
+  limits <- function(...) {
+    f <- joinpoint(data.frame(x = 1:8, n = c(0:6, 9), p = 10), x, ...,
+                   kmax = 0, ci_method = "parametric")
+    b <- autoplot(f, error_bars = TRUE)$layers[[1L]]$data
+    unname(as.matrix(b[1:8, c("lo", "hi")]))
+  }
+  n <- c(0:6, 9)
+  pois <- t(vapply(n, function(k) stats::poisson.test(k)$conf.int[1:2],
+                   numeric(2)))
+  binom <- t(vapply(n, function(k) stats::binom.test(k, 10)$conf.int[1:2],
+                    numeric(2)))
+  tol <- 1e-6
+  expect_equal(limits(n, type = "count", variance = "poisson"), pois,
+               tolerance = tol)
+  expect_equal(limits(count = n, population = p, type = "crude_rate",
+                      variance = "constant", rate_per = 100), 10 * pois, tolerance = tol)
+  expect_equal(limits(count = n, population = p, type = "percent",
+                      log = FALSE, variance = "constant"), 100 * binom,
+               tolerance = tol)
+  # A rate given per 1000 with its counts, whatever `rate_per` says.
+  d <- data.frame(x = 1:8, n = 2:9, p = 500, r = 1000 * (2:9) / 500)
+  f <- joinpoint(d, x, r, count = n, population = p, type = "crude_rate",
+                 variance = "poisson", kmax = 0, ci_method = "parametric")
+  b <- autoplot(f, error_bars = TRUE)$layers[[1L]]$data
+  expect_equal(b$lo[1L], 2 * stats::poisson.test(2)$conf.int[1L],
+               tolerance = tol)
+})
