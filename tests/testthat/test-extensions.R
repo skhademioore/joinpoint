@@ -411,8 +411,10 @@ test_that("all intervals use the degrees of freedom of the dispersion", {
                  tolerance = 1e-6)
     expect_equal(a$p_value, 2 * pt(-abs(a$statistic), df))
     j <- m$jump_table[1, ]
-    expect_equal(c(j$upper - j$estimate, j$p_value),
-                 c(q * j$se, 2 * pt(-abs(j$test_statistic), df)))
+    expect_equal(j$p_value, 2 * pt(-abs(j$test_statistic), df))
+    # The deviances of the jump are divided by the dispersion.
+    expect_equal(j$test_statistic * sqrt(phi),
+                 m1$jump_table$test_statistic[1], tolerance = 1e-6)
     # The joinpoint interval: F for an estimated, chi-square for a fixed
     # dispersion.
     if (k > 0) {

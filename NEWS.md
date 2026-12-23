@@ -206,6 +206,20 @@
   the boundary of Fay, Kim and Hachey (2007) and Kim (2010), with valid p
   values at the stopping point. The default, `"none"`, still runs all
   `n_perm` simulations.
+* The interval and the p value of the jump of Poisson and binomial fits, and of
+  the ratio or odds ratio calculated from it, are based on the profile
+  deviance: the interval has the values of the jump that fit almost as well as
+  the estimate when the joinpoints are placed again for each value. **This
+  affects every Poisson and binomial fit with `jump`.** Without joinpoints, or
+  with joinpoints far from the coding change, the results are close to the
+  Wald intervals used before. With a joinpoint at the change, 40 to 60% of
+  those intervals were missing in simulations with 24 observations and the
+  others contained the true jump in only 45 to 77% of samples; the new
+  interval was always given and contained it in 92 to 96%. Estimates and
+  standard errors do not change.
+* A limit of the interval of a jump is infinite, with a warning, when the data
+  do not bound the jump on that side, for example when there are no events
+  under the old coding.
 
 # joinpoint 0.1.0
 
