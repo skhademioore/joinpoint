@@ -1,0 +1,112 @@
+test_that("excluded observations are compared with the fit of the others", {
+  set.seed(21)
+  d <- data.frame(year = 2001:2024)
+  d$rate <- exp(4 - 0.02 * (d$year - 2000) + rnorm(24, sd = 0.03))
+  d$rate[20] <- 0.85 * d$rate[20]
+  f <- joinpoint(d, year, rate, kmax = 0, exclude = c(2020, 2024))
+  e <- jp_excluded(f)
+  ref <- exp(predict(lm(log(rate) ~ year, d[-c(20, 24), ]), d[c(20, 24), ],
+                     interval = "prediction"))
+  expect_equal(unname(as.matrix(e[c("expected", "lower", "upper")])),
+               unname(ref), tolerance = 1e-8)
+  expect_equal(e$observed, d$rate[c(20, 24)])
+  expect_equal(e$percent_difference,
+               unname(100 * (d$rate[c(20, 24)] / ref[, 1] - 1)),
+               tolerance = 1e-8)
+  expect_identical(e$outside, c(TRUE, FALSE))
+  expect_null(jp_excluded(joinpoint(d, year, rate, kmax = 0)))
+  expect_error(jp_excluded(f, level = 2), "between 0 and 1")
+  # Every other level and the largest model use the same trend.
+  f <- joinpoint(d, year, rate, kmin = 1, kmax = 1, exclude = 2020,
+                 ci_method = "parametric",
+                 control = jp_control(n_resample = 500))
+  e <- jp_excluded(f)
+  expect_equal(e$expected, predict(f, data.frame(year = 2020))$fit)
+  wide <- jp_excluded(f, level = 0.99)
+  expect_true(wide$lower < e$lower && wide$upper > e$upper)
+})
+
+test_that("autocorrelated neighbors inform the expected value", {
+  set.seed(22)
+  d <- data.frame(x = 1:20)
+  d$y <- 10 + 0.5 * d$x + as.numeric(arima.sim(list(ar = 0.6), 20))
+  f <- joinpoint(d, x, y, type = "other", log = FALSE, kmax = 0,
+                 exclude = 11, autocorrelation = 0.6)
+  # Universal kriging, written with the joint covariance of all 20 values.
+  C <- 0.6^abs(outer(1:20, 1:20, "-"))
+  X <- cbind(1, 1:20)
+  o <- -11
+  Wi <- solve(C[o, o])
+  M <- solve(t(X[o, ]) %*% Wi %*% X[o, ])
+  b <- M %*% t(X[o, ]) %*% Wi %*% d$y[o]
+  r <- d$y[o] - X[o, ] %*% b
+  A <- C[11, o] %*% Wi
+  g <- X[11, ] - A %*% X[o, ]
+  s2 <- drop(t(r) %*% Wi %*% r) / 17
+  se <- sqrt(s2 * drop(1 - A %*% C[o, 11] + g %*% M %*% t(g)))
+  e <- jp_excluded(f)
+  expect_equal(e$expected, drop(X[11, ] %*% b + A %*% r), tolerance = 1e-8)
+  expect_equal(e$upper - e$expected, qt(0.975, 17) * se, tolerance = 1e-8)
+})
+
+test_that("counts, cohorts and unusable excluded values are handled", {
+  set.seed(23)
+  d <- expand.grid(year = 2005:2022, sex = c("Women", "Men"))
+  d$pop <- 1e5
+  d$n <- rpois(36, 300 * 0.98^(d$year - 2005))
+  d$n[d$year == 2020] <- round(0.6 * d$n[d$year == 2020])
+  f <- joinpoint(d, year, count = n, population = pop, by = "sex",
+                 family = "poisson", kmax = 1, exclude = 2020)
+  e <- jp_excluded(f)
+  expect_equal(as.character(e$sex), c("Women", "Men"))
+  expect_equal(e$count, d$n[d$year == 2020])
+  expect_equal(e$expected_count, e$expected, tolerance = 1e-10)
+  expect_equal(e$percent_difference, 100 * (e$count / e$expected_count - 1))
+  expect_true(all(e$outside))
+  # Limits: Poisson counts around a log normal mean.
+  g <- glm(n ~ year, poisson, subset(d, sex == "Men" & year != 2020))
+  p <- predict(g, data.frame(year = 2020), se.fit = TRUE)
+  mu <- exp(p$fit + p$se.fit * qnorm(ppoints(4000, 0.5)))
+  cdf <- vapply(0:600, function(k) mean(ppois(k, mu)), numeric(1))
+  expect_equal(c(e$lower[2], e$upper[2]),
+               c(sum(cdf < 0.025), sum(cdf < 0.975)), tolerance = 0.006)
+  # A missing value has an expected value but no difference.
+  d$n[d$year == 2020] <- NA
+  f <- joinpoint(d, year, count = n, population = pop, by = "sex", kmax = 0,
+                 exclude = 2020)
+  e <- jp_excluded(f)
+  expect_true(all(is.na(e$percent_difference)) && all(is.na(e$outside)))
+  expect_true(all(is.finite(e$expected) & is.finite(e$lower)))
+  # Missing covariates leave the expected value missing.
+  d <- d[d$sex == "Men", ]
+  d$n[16] <- 200
+  d$z <- rep(0:1, 9)
+  d$z[16] <- NA
+  f <- joinpoint(d, year, count = n, population = pop, covariates = ~z,
+                 kmax = 0, exclude = c(2010, 2020))
+  e <- jp_excluded(f)
+  expect_identical(is.na(e$expected), c(FALSE, TRUE))
+  expect_identical(is.na(e$lower), c(FALSE, TRUE))
+})
+
+test_that("excluded years before a coding change are in the old coding", {
+  set.seed(24)
+  d <- data.frame(x = 1:20)
+  d$y <- exp(3 + 0.02 * d$x + rnorm(20, sd = 0.02))
+  old <- d
+  old$y[1:10] <- old$y[1:10] / 0.8
+  f <- joinpoint(old, x, y, kmax = 0, exclude = 5, jump = 10,
+                 comparability_ratio = 0.8, cr_variance = 1e-12)
+  g <- joinpoint(d, x, y, kmax = 0, exclude = 5)
+  e <- jp_excluded(f)
+  h <- jp_excluded(g)
+  expect_equal(0.8 * e$expected, h$expected, tolerance = 1e-5)
+  expect_equal(0.8 * e$lower, h$lower, tolerance = 1e-4)
+  expect_equal(e$percent_difference, h$percent_difference, tolerance = 1e-3)
+  # The uncertainty of the ratio is common to all old coding values, so it
+  # does not widen the comparison of an old coding year with its neighbors.
+  f <- joinpoint(old, x, y, kmax = 0, exclude = 5, jump = 10,
+                 comparability_ratio = 0.8, cr_variance = 0.001)
+  e2 <- jp_excluded(f)
+  expect_lt(log(e2$upper / e2$lower), 1.3 * log(e$upper / e$lower))
+})

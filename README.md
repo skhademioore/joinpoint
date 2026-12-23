@@ -117,6 +117,7 @@ jp_report(fit, "report.qmd")               # Quarto report (also .Rmd, .html, .d
 | Published conventions of the NCI Joinpoint software in one setting | `jp_control(preset = "nci")` | |
 | Projections with prediction intervals, projected counts | `jp_project()` | Li et al. (2022); Miller et al. (2021) |
 | Exclusion of data points, shifted x values | `exclude = `, `shift = ` | |
+| Excluded years against the values expected from the trend | `jp_excluded()` | Mariotto et al. (2023) |
 | Jump model and comparability ratio model | `jump = `, `comparability_ratio = ` | Chen et al. (2020) |
 | Pairwise tests of parallelism and coincidence, AAPC comparison, multiplicity adjustment | `jp_compare()` | Kim et al. (2004) |
 | Multi-group clustering of age groups | `jp_cluster()` | Kim et al. (2014) |
@@ -158,6 +159,7 @@ the same results.
 | `coef()`, `vcov()`, `fitted()`, `residuals()`, `predict()`, `as.data.frame()` | Standard model methods |
 | `tidy()`, `glance()`, `augment()` | Results as data frames with the column names of broom (methods for the generics package) |
 | `jp_project()` | Trends extended a few years ahead, with prediction intervals |
+| `jp_excluded()` | Excluded years against the values expected from the trend |
 | `jp_compare()` | Pairwise tests of parallelism and coincidence, AAPC comparisons |
 | `jp_bayes()`, `jp_prior()`, `jp_sensitivity()` | Bayesian models with an unknown number of joinpoints, their prior and its influence |
 | `jp_cluster()`, `age_adjust()` | Clustering of age groups, regions or other groups; direct age adjustment |
@@ -299,6 +301,10 @@ Li J, Chan N, Xue J, Tsoi KKF (2022). Time series models show comparable
 projection performance with joinpoint regression: a comparison using
 historical cancer data from World Health Organization. *Frontiers in Public
 Health* 10:1003162.
+
+Mariotto AB, Feuer EJ, Howlader N, Chen HS, Negoita S, Cronin KA (2023).
+Interpreting cancer incidence trends: challenges due to the COVID-19 pandemic.
+*Journal of the National Cancer Institute* 115:1109-1111.
 
 Martinez-Beneito MA, Garcia-Donato G, Salmeron D (2011). A Bayesian
 joinpoint regression model with an unknown number of break-points. *Annals

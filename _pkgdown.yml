@@ -107,9 +107,11 @@ reference:
 
 - title: Projections
   desc: >
-    Fitted trends extended a few years ahead, with prediction intervals.
+    Fitted trends extended a few years ahead, with prediction intervals, and
+    excluded years compared with the trend of the others.
   contents:
   - jp_project
+  - jp_excluded
   - autoplot.jp_projection
 
 - title: Comparing and clustering trends

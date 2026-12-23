@@ -1007,5 +1007,6 @@ jp_reserved_names <- c(
   "simulations", "group1", "group2", "test", "k_null", "k_group1",
   "k_group2", "df1", "df2", "result", "p_unadjusted", "aapc1", "aapc2",
   "difference", "confounded", "horizon", "count_lower", "count_upper",
+  "expected", "percent_difference", "outside", "expected_count",
   "Trend", "Period", "Joinpoints", "Model", "Final", "p"
 )
