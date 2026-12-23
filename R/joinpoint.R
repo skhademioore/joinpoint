@@ -142,6 +142,8 @@
 #'   method can go beyond the observed ones: the rule of Kim et al. (2017),
 #'   `"kim2017"`, or that of Kim et al. (2022), `"kim2022"`, which gives
 #'   narrower intervals. The default is `"kim2017"`. See Details.
+#' @param cores Number of processes that fit the series given by `by`
+#'   (default 1). See the section on parallel computing.
 #' @details
 #' The empirical quantile method draws residuals from the empirical
 #' distribution of the `n` observed ones, interpolated linearly between them
@@ -187,6 +189,28 @@
 #' the fitted curve). With weights or correlated errors the
 #' standardized residuals need not average zero, and without centering the
 #' resampled trends would be shifted.
+#' @section Parallel computing:
+#' With `cores` above 1, [joinpoint()] fits several series at the same time,
+#' [jp_cluster()] analyzes several cohorts at the same time, and
+#' [jp_compare()] several pairs. One series, cohort or pair is not divided, so
+#' more processes than there are of them are not used. The package never uses
+#' more than one process unless asked to; `parallel::detectCores()` gives the
+#' number of cores of the computer, and each process needs memory of its own.
+#'
+#' The results do not depend on `cores`, with either `seed_mode`. When a
+#' seed that is used is `NULL`, the simulations of a series continue the
+#' random numbers of the series before it, so one process is used, with a
+#' message. Messages and warnings of all series are given in the usual order
+#' once all are fitted. `time_budget` applies to each series and to the time
+#' it takes in one process: more `cores` shorten the wait but never change the
+#' models that are compared.
+#'
+#' The processes are forked from the current one where that is safe. On
+#' Windows and in graphical front ends such as RStudio new R processes are
+#' started instead, which takes about a second and needs the package to be
+#' installed. The processes end with the call, also when it is interrupted.
+#' In a process that was itself forked by the parallel package (for example
+#' inside `parallel::mclapply()`) the series are fitted in that process.
 #' @return A list of class `jp_control`.
 #' @references Besag J, Clifford P (1991). Sequential Monte Carlo p-values.
 #'   Biometrika 78:301-304.
@@ -218,6 +242,8 @@
 #' @export
 #' @examples
 #' jp_control(n_grid = 1, aapc_last = c(5, 10))
+#' # Two processes for data with many series
+#' jp_control(cores = 2)$cores
 jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
                        alpha = 0.05, n_perm = 4499, n_exceed = NULL,
                        perm_seed = 7160,
@@ -235,7 +261,8 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
                        aapc_variance = c("first-last", "nci"),
                        tau_limits = c("between", "nci"),
                        early_stop = c("none", "curtailed", "bvalue"),
-                       eq_support = c("kim2017", "kim2022")) {
+                       eq_support = c("kim2017", "kim2022"),
+                       cores = 1) {
   seed_mode <- match.arg(seed_mode)
   engine <- match.arg(engine)
   early_stop <- match.arg(early_stop)
@@ -272,7 +299,8 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
     dds_cutoffs = length(dds_cutoffs) == 2L && all(is.finite(dds_cutoffs)) &&
       dds_cutoffs[1L] > 0 && dds_cutoffs[1L] < dds_cutoffs[2L],
     time_budget = is.numeric(time_budget) && length(time_budget) == 1L &&
-      !is.na(time_budget) && time_budget > 0
+      !is.na(time_budget) && time_budget > 0,
+    cores = whole(cores, 1, Inf)
   )
   if (!all(ok)) {
     stop("Invalid control settings: ", paste(names(ok)[!ok], collapse = ", "),
@@ -287,7 +315,7 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
     "alpha_apc", "alpha_aapc", "alpha_joinpoint", "alpha_jump", "aapc_full",
     "aapc_last", "aapc_ranges", "madwd", "dds_cutoffs", "infeasible",
     "tau_interval", "time_budget", "engine", "aapc_variance",
-    "tau_limits", "early_stop", "eq_support"
+    "tau_limits", "early_stop", "eq_support", "cores"
   )], class = "jp_control")
 }
 
@@ -790,58 +818,71 @@ joinpoint <- function(data, x, y = NULL, by = NULL, se = NULL, count = NULL,
     variance_df = variance_df, interval = interval, control = control
   )
   get <- function(nm, i) if (is.null(nm)) NULL else data[[nm]][i]
+  prepare <- function(g) {
+    i <- groups[[g]]
+    d <- jp_prepare(
+      x = get(xn, i), r = get(yn, i), se = get(sen, i),
+      count = get(cn, i), population = get(pn, i), type = type,
+      variance = variance, log = log, rate_per = rate_per,
+      exclude = exclude, shift = shift
+    )
+    spec <- settings
+    spec$label <- jp_cohort_label(list(by = byn, cohorts = keys), g)
+    if (!is.null(covariates)) {
+      mf <- stats::model.frame(covariates, data[i, , drop = FALSE],
+                               na.action = stats::na.pass)
+      Z0 <- stats::model.matrix(stats::terms(mf), mf)
+      Z <- Z0[d$row, colnames(Z0) != "(Intercept)", drop = FALSE]
+      # Excluded rows are only shown, so their covariates may be missing
+      # (their predictions are then missing).
+      if (anyNA(Z[d$included, , drop = FALSE])) {
+        stop("Missing covariate values.", call. = FALSE)
+      }
+      # Coefficients are looked up by name, so covariates must not take
+      # the names of the model's own coefficients.
+      clash <- colnames(Z) %in% c("intercept", "slope", "jump") |
+        grepl("^delta[0-9]+$", colnames(Z))
+      if (any(clash)) {
+        stop("Covariates cannot be named intercept, slope, jump or delta1, ",
+             "delta2, ..., the names of the model's own coefficients; ",
+             "rename ", toString(colnames(Z)[clash]), ".", call. = FALSE)
+      }
+      ctr <- colMeans(Z[d$included, , drop = FALSE])
+      spec$covariates <- sweep(Z, 2L, ctr)
+      # Everything needed to rebuild the design for new data: the terms
+      # with their data dependent transformations, factor levels,
+      # contrasts and centering. It stays in this process, because the
+      # terms carry the environment of the formula.
+      infos[[g]] <<- list(
+        terms = stats::terms(mf), xlev = stats::.getXlevels(stats::terms(mf), mf),
+        contrasts = attr(Z0, "contrasts"), center = ctr
+      )
+    }
+    if (!is.null(vcov)) spec$vcov <- vcov[i[d$row], i[d$row], drop = FALSE]
+    if (!is.null(jump)) {
+      spec$jump <- jump + shift
+      if (!is.null(comparability_ratio)) {
+        d <- jp_apply_cr(d, spec$jump, comparability_ratio,
+                         if (cr_covariance == "nci") cr_variance else 0,
+                         variance, log)
+      }
+    }
+    list(d = d, spec = spec, index = g)
+  }
+  # Without a seed the simulations use the current random number stream.
+  random <- (method %in% c("permutation", "lrt") &&
+               is.null(control$perm_seed)) ||
+    (ci_method == "empirical" && is.null(control$eq_seed))
+  infos <- vector("list", length(groups))
+  fit_one <- jp_parallel(seq_along(groups), prepare, jp_fit_task,
+                         control$cores, random)
   # A cohort whose data cannot be analyzed is skipped with a warning; the call fails only when no cohort can be fitted.
   errs <- rep(NA_character_, length(groups))
   fits <- lapply(seq_along(groups), function(g) {
-    i <- groups[[g]]
     tryCatch({
-      d <- jp_prepare(
-        x = get(xn, i), r = get(yn, i), se = get(sen, i),
-        count = get(cn, i), population = get(pn, i), type = type,
-        variance = variance, log = log, rate_per = rate_per,
-        exclude = exclude, shift = shift
-      )
-      spec <- settings
-      spec$label <- jp_cohort_label(list(by = byn, cohorts = keys), g)
-      if (!is.null(covariates)) {
-        mf <- stats::model.frame(covariates, data[i, , drop = FALSE],
-                                 na.action = stats::na.pass)
-        Z0 <- stats::model.matrix(stats::terms(mf), mf)
-        Z <- Z0[d$row, colnames(Z0) != "(Intercept)", drop = FALSE]
-        # Excluded rows are only shown, so their covariates may be missing
-        # (their predictions are then missing).
-        if (anyNA(Z[d$included, , drop = FALSE])) {
-          stop("Missing covariate values.", call. = FALSE)
-        }
-        # Coefficients are looked up by name, so covariates must not take
-        # the names of the model's own coefficients.
-        clash <- colnames(Z) %in% c("intercept", "slope", "jump") |
-          grepl("^delta[0-9]+$", colnames(Z))
-        if (any(clash)) {
-          stop("Covariates cannot be named intercept, slope, jump or delta1, ",
-               "delta2, ..., the names of the model's own coefficients; ",
-               "rename ", toString(colnames(Z)[clash]), ".", call. = FALSE)
-        }
-        ctr <- colMeans(Z[d$included, , drop = FALSE])
-        spec$covariates <- sweep(Z, 2L, ctr)
-        # Everything needed to rebuild the design for new data: the terms
-        # with their data dependent transformations, factor levels,
-        # contrasts and centering.
-        spec$covariate_info <- list(
-          terms = stats::terms(mf), xlev = stats::.getXlevels(stats::terms(mf), mf),
-          contrasts = attr(Z0, "contrasts"), center = ctr
-        )
-      }
-      if (!is.null(vcov)) spec$vcov <- vcov[i[d$row], i[d$row], drop = FALSE]
-      if (!is.null(jump)) {
-        spec$jump <- jump + shift
-        if (!is.null(comparability_ratio)) {
-          d <- jp_apply_cr(d, spec$jump, comparability_ratio,
-                           if (cr_covariance == "nci") cr_variance else 0,
-                           variance, log)
-        }
-      }
-      jp_fit_cohort(d, spec, g)
+      f <- fit_one(g)
+      if (!is.null(covariates)) f$covariate_info <- infos[[g]]
+      f
     }, error = function(e) {
       errs[g] <<- conditionMessage(e)
       NULL
@@ -858,6 +899,9 @@ joinpoint <- function(data, x, y = NULL, by = NULL, se = NULL, count = NULL,
   structure(list(call = cl, fits = fits, cohorts = keys, by = byn,
                  settings = settings, skipped = skipped), class = "joinpoint")
 }
+
+# One task of jp_parallel(): fits one prepared cohort.
+jp_fit_task <- function(a) jp_fit_cohort(a$d, a$spec, a$index)
 
 # Comparability ratio model: observations before the coding change are
 # multiplied by the ratio. The model scale variances of the rates do not

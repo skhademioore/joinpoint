@@ -77,6 +77,10 @@ fit <- joinpoint(us_mortality, year, rate, by = "cause", kmax = 3,
                  control = jp_control(aapc_last = 10))
 ```
 
+With hundreds of series, for example every combination of site, sex and
+region, `jp_control(cores = 4)` fits them in four processes at the same time.
+The results are the same for any number of processes.
+
 Coloring segments by the direction of the trend turns the panel into a
 summary of the epidemiological transition. On a logarithmic axis equal
 percent changes look equally steep within a panel; the panels have their

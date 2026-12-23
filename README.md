@@ -136,6 +136,8 @@ resampling over thousands of data sets run in seconds.
 `jp_control(engine = "R")` runs the same search in R code instead. It is
 slower, and is there as a readable reference to check the compiled search
 against; the package still needs its compiled code.
+`jp_control(cores = 4)` fits many series in four processes at a time, with
+the same results.
 
 ## Key functions
 

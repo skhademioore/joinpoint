@@ -13,7 +13,8 @@ jp_compare(
   p_adjust = "none",
   permute = c("nci", "all"),
   aapc_pairs = c("rejected", "all"),
-  aapc_variance = NULL
+  aapc_variance = NULL,
+  cores = NULL
 )
 }
 \arguments{
@@ -45,6 +46,10 @@ outcome of that test.}
 \item{aapc_variance}{Variance of the AAPCs in their comparison,
 \code{"first-last"} or \code{"nci"} (see \code{\link[=jp_control]{jp_control()}}); \code{NULL} uses the setting
 of the fit.}
+
+\item{cores}{Number of processes that compare the pairs. \code{NULL} (default)
+uses the setting of the fit; the results do not depend on it (see the
+section on parallel computing of \code{\link[=jp_control]{jp_control()}}).}
 }
 \value{
 An object of class \code{jp_comparison}: a data frame with one row per

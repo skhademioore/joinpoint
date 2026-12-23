@@ -99,6 +99,9 @@ jp_light_select <- function(x, y, S, models, method, ctrl, cand, cons,
 #' @param aapc_variance Variance of the AAPCs in their comparison,
 #'   `"first-last"` or `"nci"` (see [jp_control()]); `NULL` uses the setting
 #'   of the fit.
+#' @param cores Number of processes that compare the pairs. `NULL` (default)
+#'   uses the setting of the fit; the results do not depend on it (see the
+#'   section on parallel computing of [jp_control()]).
 #' @section Permutation of the residuals:
 #' The null model is fitted to both groups, its residuals are permuted and
 #' added back to its fitted values, and the test statistic is recalculated.
@@ -161,7 +164,7 @@ jp_compare <- function(object, type = c("parallel", "coincidence"),
                        alpha = 0.05, n_perm = 4499, seed = 7160,
                        p_adjust = "none", permute = c("nci", "all"),
                        aapc_pairs = c("rejected", "all"),
-                       aapc_variance = NULL) {
+                       aapc_variance = NULL, cores = NULL) {
   stopifnot(inherits(object, "joinpoint"))
   type <- match.arg(type)
   p_adjust <- match.arg(p_adjust, stats::p.adjust.methods)
@@ -183,6 +186,11 @@ jp_compare <- function(object, type = c("parallel", "coincidence"),
                           is.finite(seed) && seed == round(seed) &&
                           abs(seed) <= .Machine$integer.max))) {
     stop("`seed` must be NULL or a whole number.", call. = FALSE)
+  }
+  if (!(is.null(cores) || (is.numeric(cores) && length(cores) == 1L &&
+                           is.finite(cores) && cores >= 1 &&
+                           cores == round(cores)))) {
+    stop("`cores` must be NULL or a positive whole number.", call. = FALSE)
   }
   s <- object$settings
   if (is.null(object$by)) {
@@ -207,23 +215,27 @@ jp_compare <- function(object, type = c("parallel", "coincidence"),
   }
   rows <- list()
   nulls <- list()
-  for (st in levels(strata)) {
+  pairs <- unlist(lapply(levels(strata), function(st) {
     ids <- which(strata == st & !vapply(object$fits, is.null, logical(1)))
-    if (length(ids) < 2L) next
-    for (pr in utils::combn(ids, 2L, simplify = FALSE)) {
-      r <- jp_compare_pair(object, pr[1L], pr[2L], type, alpha, n_perm,
-                           seed, ctrl, permute)
-      lab <- c(group1 = as.character(keys[[inner]][pr[1L]]),
-               group2 = as.character(keys[[inner]][pr[2L]]))
-      key <- keys[pr[1L], outer, drop = FALSE]
-      rows[[length(rows) + 1L]] <- cbind(key, as.data.frame(as.list(lab)),
-                                         r$test)
-      nulls[[length(nulls) + 1L]] <- c(r$null, list(
-        cohorts = pr,
-        outer = if (length(outer)) paste(unlist(lapply(key, as.character)),
-                                         collapse = ", ")
-      ))
-    }
+    if (length(ids) > 1L) utils::combn(ids, 2L, simplify = FALSE)
+  }), recursive = FALSE)
+  compare_one <- jp_parallel(pairs, function(pr) {
+    list(object = list(fits = object$fits[pr], settings = s), type = type,
+         alpha = alpha, n_perm = n_perm, seed = seed, ctrl = ctrl,
+         permute = permute)
+  }, jp_compare_task, cores %||% ctrl$cores, is.null(seed))
+  for (i in seq_along(pairs)) {
+    pr <- pairs[[i]]
+    r <- compare_one(i)
+    lab <- c(group1 = as.character(keys[[inner]][pr[1L]]),
+             group2 = as.character(keys[[inner]][pr[2L]]))
+    key <- keys[pr[1L], outer, drop = FALSE]
+    rows[[i]] <- cbind(key, as.data.frame(as.list(lab)), r$test)
+    nulls[[i]] <- c(r$null, list(
+      cohorts = pr,
+      outer = if (length(outer)) paste(unlist(lapply(key, as.character)),
+                                       collapse = ", ")
+    ))
   }
   if (!length(rows)) {
     stop("No pair of fitted cohorts to compare.", call. = FALSE)
@@ -280,6 +292,12 @@ jp_permute_pair <- function(ew, n_perm, permute) {
   e1 <- ew[seq_len(m)]
   e2 <- ew[m + seq_len(m)]
   rbind(ifelse(swap, e2, e1), ifelse(swap, e1, e2))
+}
+
+# One task of jp_parallel(): `object` holds only the two fits of the pair.
+jp_compare_task <- function(a) {
+  jp_compare_pair(a$object, 1L, 2L, a$type, a$alpha, a$n_perm, a$seed, a$ctrl,
+                  a$permute)
 }
 
 jp_compare_pair <- function(object, i1, i2, type, alpha, n_perm, seed,
