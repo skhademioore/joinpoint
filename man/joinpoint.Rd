@@ -146,7 +146,8 @@ of an AAPC over several segments allows for the estimated joinpoints in
 every fit (see \code{aapc_variance} in \code{\link[=jp_control]{jp_control()}}). Empirical
 quantile intervals re-estimate the joinpoints in every resample; see
 \code{eq_support} in \code{\link[=jp_control]{jp_control()}} for the resampled residuals. All
-intervals condition on the selected number of joinpoints.}
+intervals condition on the selected number of joinpoints;
+\code{\link[=jp_selection_uncertainty]{jp_selection_uncertainty()}} shows how much depends on it.}
 
 \item{covariates}{Optional one-sided formula of covariates adjusted for in
 every segment, for example \code{~ factor(month)} for seasonality. The

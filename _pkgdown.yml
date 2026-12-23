@@ -79,6 +79,7 @@ reference:
   - apc
   - jp_table
   - model_selection
+  - jp_selection_uncertainty
   - model_estimates
   - jump_estimates
 

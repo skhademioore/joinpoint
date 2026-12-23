@@ -477,7 +477,8 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
 #'   every fit (see `aapc_variance` in [jp_control()]). Empirical
 #'   quantile intervals re-estimate the joinpoints in every resample; see
 #'   `eq_support` in [jp_control()] for the resampled residuals. All
-#'   intervals condition on the selected number of joinpoints.
+#'   intervals condition on the selected number of joinpoints;
+#'   [jp_selection_uncertainty()] shows how much depends on it.
 #' @param covariates Optional one-sided formula of covariates adjusted for in
 #'   every segment, for example `~ factor(month)` for seasonality. The
 #'   covariates are centered, so the fitted trend refers to their average.
