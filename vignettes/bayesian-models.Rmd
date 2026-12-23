@@ -1,0 +1,151 @@
+---
+title: "How sure is the number of joinpoints? Bayesian models"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{How sure is the number of joinpoints? Bayesian models}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7.5,
+                      fig.height = 4.2, dpi = 150, out.width = "100%")
+```
+
+`joinpoint()` selects one number of joinpoints and reports the trends of that
+model. `jp_bayes()` gives every number a probability and averages over them,
+so that an interval also shows the doubt about the model.
+
+## Fit
+
+The models are fitted with [Stan](https://mc-stan.org), through the rstan or
+the cmdstanr package. Install one of them, and the posterior package:
+
+```{r install, eval = FALSE}
+install.packages(c("rstan", "BH", "RcppEigen", "posterior"))
+# or
+install.packages("posterior")
+install.packages("cmdstanr", repos = c("https://stan-dev.r-universe.dev",
+                                       getOption("repos")))
+cmdstanr::install_cmdstan()
+```
+
+The first fit of a session compiles the Stan program, which takes about a
+minute.
+
+```{r fit, eval = FALSE}
+library(joinpoint)
+tb <- subset(us_mortality, cause == "Cancer" & year >= 1969)
+fit <- jp_bayes(tb, year, rate, kmax = 3, seed = 1)
+```
+
+This page was built from a stored copy of the fit, because Stan is not
+available everywhere.
+
+```{r load}
+library(joinpoint)
+fit <- readRDS(system.file("extdata", "bayes_cancer.rds",
+                           package = "joinpoint"))
+fit
+```
+
+The upper part of the result is averaged over the number of joinpoints. The
+lower part describes the most probable number only. A segment or "the second
+joinpoint" means something only once the number is given, so these cannot be
+averaged.
+
+## How many joinpoints, and where?
+
+```{r number}
+model_selection(fit)$criteria
+```
+
+```{r where}
+library(ggplot2)
+autoplot(fit, type = "joinpoints")
+```
+
+The height of a line is the probability of a joinpoint in that year. Several
+neighboring years with moderate probabilities often mean one joinpoint with an
+uncertain location; their sum over all years is the expected number of
+joinpoints.
+
+## Trends
+
+```{r trend}
+autoplot(fit)
+aapc(fit, ranges = c(1989, 1998))
+```
+
+`prob_increase` is the probability that the rate increased over the range.
+The yearly change is given as the posterior median of each year. It drops
+where the joinpoint has more likely happened than not, and the band is wide in
+the years in which its location is uncertain:
+
+```{r yearly}
+autoplot(fit, type = "yearly")
+```
+
+```{r predict}
+predict(fit, data.frame(year = 1999:2000), interval = "prediction")
+```
+
+## The prior matters for the number
+
+The change of the annual percent change at a joinpoint has a normal prior
+with a standard deviation of 10 percentage points, and the number of
+joinpoints a Poisson prior with mean 1. The probabilities of the numbers
+depend on both: **a wider prior for the change favors fewer joinpoints.** Fit
+the model with other values and look at what stays the same:
+
+```{r sensitivity, eval = FALSE}
+jp_sensitivity(fit)
+```
+
+```{r sensitivity-stored, echo = FALSE}
+readRDS(system.file("extdata", "bayes_sensitivity.rds",
+                    package = "joinpoint"))
+```
+
+Report the prior with the results. `?jp_prior` shows, for simulated series,
+how often the most probable number was the true one under several priors. If
+`x` does not count years, set `per`: `jp_prior(per = 12)` for months.
+
+## Did the sampler work?
+
+```{r diagnostics}
+summary(fit)$diagnostics
+```
+
+R-hat compares the chains and should be below 1.01; the effective sample
+sizes should be at least 100 for each chain. `jp_bayes()` warns when they are
+not. That no transition diverged does not show that the result is right: when
+a joinpoint has two possible locations far apart, a chain can stay at one of
+them without any divergent transition, and only the comparison of several
+chains shows it.
+
+## Counts
+
+```{r counts, eval = FALSE}
+jp_bayes(d, year, count = deaths, population = pop, family = "poisson")
+jp_bayes(d, year, count = deaths, population = pop, family = "negbin")
+```
+
+`"negbin"` allows more variation than Poisson. In large populations
+most series vary more than Poisson counts, and Poisson
+intervals are then too narrow.
+
+## References
+
+Carlin BP, Gelfand AE, Smith AFM (1992). Hierarchical Bayesian analysis of
+changepoint problems. *Applied Statistics* 41:389-405.
+<https://doi.org/10.2307/2347570>
+
+Martinez-Beneito MA, Garcia-Donato G, Salmeron D (2011). A Bayesian joinpoint
+regression model with an unknown number of break-points. *Annals of Applied
+Statistics* 5:2150-2168. <https://doi.org/10.1214/11-AOAS471>
+
+Tiwari RC, Cronin KA, Davis W, Feuer EJ, Yu B, Chib S (2005). Bayesian model
+selection for join point regression with application to age-adjusted cancer
+rates. *Journal of the Royal Statistical Society C* 54:919-939.
+<https://doi.org/10.1111/j.1467-9876.2005.00518.x>

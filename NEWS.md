@@ -1,5 +1,16 @@
 # joinpoint (development version)
 
+* `jp_bayes()` fits Bayesian joinpoint models with an unknown number of
+  joinpoints, with Stan through the rstan or the cmdstanr package: normal
+  errors (estimated variance, known standard errors, autocorrelated errors),
+  Poisson, negative binomial and binomial counts. It gives the probability
+  of each number of joinpoints and of a joinpoint at each time point, and
+  trends, yearly changes, AAPCs and predictions averaged over the number of
+  joinpoints, with credible intervals. `apc()`, `aapc()`, `joinpoints()`,
+  `model_selection()`, `predict()`, `autoplot()`, `tidy()` and `glance()`
+  work on the fits, `jp_prior()` sets the prior and `jp_sensitivity()` shows
+  what depends on it. Neither rstan nor cmdstanr is needed to install the
+  package.
 * `joinpoint()` says when a selected joinpoint lies near a long gap in the
   observations (at least three times the usual spacing) and the search did
   not look inside the gap, and names the settings that do. The message is

@@ -120,6 +120,7 @@ jp_report(fit, "report.qmd")               # Quarto report (also .Rmd, .html, .d
 | Clustering of groups without an order; comparison of given groupings | `jp_cluster(order = "none", partitions = )` | Kim et al. (2014); Chen and Chen (2008) |
 | Standard populations: United States 2000, Canada 2011, WHO 2000 to 2025, Europe 2013, Segi, in 18 and 19 age groups | `std_populations` | |
 | Model estimates, covariance, goodness of fit (R squared, Durbin-Watson), data and export tables | `model_estimates()`, `vcov()`, `model_selection()`, `as.data.frame()`, `jp_export()` | |
+| Bayesian models with an unknown number of joinpoints, with Stan (rstan or cmdstanr) | `jp_bayes()`, `jp_prior()`, `jp_sensitivity()` | Carlin et al. (1992); Tiwari et al. (2005); Martinez-Beneito et al. (2011) |
 | SEER*Stat exports with their dictionary (`.dic`), with roles, labels and Joinpoint settings | `read_seerstat()`, `jp_run()` | |
 | Interactive graphics with tooltips, linked highlighting and zoom | `jp_interactive()`, `interactive = TRUE` | |
 | Tables, figures and reports for Word, LaTeX, PDF, HTML, R Markdown and Quarto | `jp_save()`, `jp_report()` | |
@@ -129,9 +130,9 @@ standard errors (`se = `) or covariance matrix (`vcov = `).
 `jp_survey_records()` calculates them from the records, with weights, strata
 and clusters or replicate weights.
 
-Not covered: Bayesian joinpoint models, joinpoint models for survival data,
-and the search for joinpoints in the individual records of a survey in a
-single step (`jp_survey_records()` works in two).
+Not covered: joinpoint models for survival data, and the search for
+joinpoints in the individual records of a survey in a single step
+(`jp_survey_records()` works in two).
 
 The grid search is written in C++ and evaluates each candidate model from
 cross products only, so permutation tests and empirical quantile
@@ -154,6 +155,7 @@ the same results.
 | `coef()`, `vcov()`, `fitted()`, `residuals()`, `predict()`, `as.data.frame()` | Standard model methods |
 | `tidy()`, `glance()`, `augment()` | Results as data frames with the column names of broom (methods for the generics package) |
 | `jp_compare()` | Pairwise tests of parallelism and coincidence, AAPC comparisons |
+| `jp_bayes()`, `jp_prior()`, `jp_sensitivity()` | Bayesian models with an unknown number of joinpoints, their prior and its influence |
 | `jp_cluster()`, `age_adjust()` | Clustering of age groups, regions or other groups; direct age adjustment |
 | `jp_save()`, `jp_report()` | Tables, figures and complete reports in document formats |
 | `jp_export()` | Every result table as delimited text or an Excel workbook, also in the layout of the NCI Joinpoint software |
@@ -204,6 +206,8 @@ with `vignette(package = "joinpoint")` after installation, in reading order:
 - [`vignette("uncertainty")`](https://skhademioore.github.io/joinpoint/articles/uncertainty.html):
   how certain is a trend? Error models and parametric versus empirical
   quantile intervals
+- [`vignette("bayesian-models")`](https://skhademioore.github.io/joinpoint/articles/bayesian-models.html):
+  how sure is the number of joinpoints? Bayesian models with Stan
 - [`vignette("comparing-groups")`](https://skhademioore.github.io/joinpoint/articles/comparing-groups.html):
   did two trends move together? Tests of parallelism and coincidence
 - [`vignette("coding-changes")`](https://skhademioore.github.io/joinpoint/articles/coding-changes.html):
@@ -223,6 +227,9 @@ with `vignette(package = "joinpoint")` after installation, in reading order:
 
 Besag J, Clifford P (1991). Sequential Monte Carlo p-values. *Biometrika*
 78:301-304.
+
+Carlin BP, Gelfand AE, Smith AFM (1992). Hierarchical Bayesian analysis of
+changepoint problems. *Applied Statistics* 41:389-405.
 
 Chen J, Chen Z (2008). Extended Bayesian information criteria for model
 selection with large model spaces. *Biometrika* 95:759-771.
@@ -279,6 +286,14 @@ selection method in joinpoint regression. *Journal of Applied Statistics*
 
 Lerman PM (1980). Fitting segmented regression models by grid search.
 *Journal of the Royal Statistical Society, Series C* 29:77-84.
+
+Martinez-Beneito MA, Garcia-Donato G, Salmeron D (2011). A Bayesian
+joinpoint regression model with an unknown number of break-points. *Annals
+of Applied Statistics* 5:2150-2168.
+
+Tiwari RC, Cronin KA, Davis W, Feuer EJ, Yu B, Chib S (2005). Bayesian model
+selection for join point regression with application to age-adjusted cancer
+rates. *Journal of the Royal Statistical Society, Series C* 54:919-939.
 
 van Doren T (2024). Estimating time points of significant change in
 cause-specific mortality: joinpoint regression in R. *The Denominator*.

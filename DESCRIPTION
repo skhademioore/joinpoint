@@ -42,6 +42,7 @@ Imports:
 LinkingTo:
     Rcpp
 Suggests:
+    cmdstanr (>= 0.5.0),
     gdtools (>= 0.5.0),
     generics,
     ggiraph (>= 0.9.7),
@@ -49,10 +50,13 @@ Suggests:
     knitr,
     mice,
     mitools,
+    posterior (>= 1.0.0),
     rmarkdown,
+    rstan (>= 2.26.0),
     survey,
     testthat (>= 3.1.7),
     writexl
+Additional_repositories: https://stan-dev.r-universe.dev
 VignetteBuilder: knitr
 Config/testthat/edition: 3
 LazyData: true
