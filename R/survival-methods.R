@@ -38,11 +38,11 @@ jp_surv_se <- function(g, V) {
   sqrt(max(0, drop(g[nz] %*% V[nz, nz, drop = FALSE] %*% g[nz])))
 }
 
-# Was interval `time` observed for diagnosis year x? Survival to its end is a
-# projection otherwise.
-jp_surv_projected <- function(t, x, time) {
+# Were the intervals `j` observed for diagnosis year x? By default those up to
+# `time`: survival to its end is a projection otherwise.
+jp_surv_projected <- function(t, x, time, j = seq_len(time)) {
   i <- match(x, t$x)
-  is.na(i) || !all(t$seen[seq_len(time), i])
+  is.na(i) || !all(t$seen[j, i])
 }
 
 jp_surv_times <- function(object, times, f) {
@@ -202,9 +202,9 @@ jp_surv_check <- function(object) {
 #' @return A data frame with the by-variables, the year of diagnosis (named as
 #'   in the data), `time`, the `fit` with `lower` and `upper` limits (level
 #'   from `alpha_apc` of [jp_control()]), the `observed` value, missing where
-#'   the interval was not observed, and `projected`, `TRUE` where the fit goes
-#'   beyond the follow-up of that year of diagnosis or beyond the years of the
-#'   data. With expected survival all values are relative survival; the
+#'   the interval was not observed, and `projected`, `TRUE` where the interval
+#'   (for cumulative survival any interval up to it) was not observed for that
+#'   year of diagnosis. With expected survival all values are relative survival; the
 #'   observed one can exceed 1.
 #' @export
 #' @examples
@@ -251,7 +251,7 @@ predict.jp_survival <- function(object, years = NULL, times = NULL,
       i <- match(x, t$x)
       data.frame(x = x, time = time, fit = r[1L], lower = r[2L],
                  upper = r[3L], observed = if (is.na(i)) NA_real_ else prod(P[j, i]),
-                 projected = jp_surv_projected(t, x, time))
+                 projected = jp_surv_projected(t, x, time, j))
     }
     r <- do.call(rbind, lapply(tt, function(time) {
       do.call(rbind, lapply(x, one, time = time))
@@ -438,7 +438,7 @@ jp_surv_ph_apc <- function(t, m, over, alpha) {
       v == 1L || sum(x > m$tau[v - 1L]) >= 2L
     }, logical(1))]
     X <- jp_design(x - mean(x), m$tau[s[-1L] - 1L] - mean(x))
-    if (length(x) <= ncol(X) || sum(tc$D) == 0) {
+    if (length(x) <= ncol(X) || sum(tc$D) == 0 || j %in% m$cells$none) {
       return(out)
     }
     f <- jp_surv_irls(X, tc)

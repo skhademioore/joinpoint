@@ -119,9 +119,20 @@ Recent years of diagnosis have fewer intervals. They enter with the
 intervals they have; their later survival is an extrapolation by the
 model and is marked as projected in tables and figures.
 
-An interval without any death, or without excess deaths, in all years of
-diagnosis has no hazard to estimate. Its survival is 1, and it does not
-contribute to the trend; a note in the printed result names it.
+An interval without any death, or whose deaths over all years of diagnosis
+do not exceed those expected, has no hazard to estimate. Its survival is 1,
+without limits, and it is left out: it does not contribute to the trend, the
+placement of the joinpoints, the criteria or the degrees of freedom. A note
+in the printed result names it. A series is not analyzed when no other
+interval is left in one of the models compared.
+
+Years of diagnosis with such intervals only, often the most recent ones, do
+not contribute either; the note names the years that do. \code{\link[=apc]{apc()}} and
+\code{\link[=aapc]{aapc()}} still cover the whole range of years: the first and the last
+segment are continued to its ends with their slopes. The change reported
+for the years without information is thus that of the model, not one seen
+in the data. Limit the analysis with \code{years}, or give \code{ranges}, when it is
+not wanted.
 }
 
 \section{Number of joinpoints}{
