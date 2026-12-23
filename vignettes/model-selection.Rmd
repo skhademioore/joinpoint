@@ -132,6 +132,26 @@ the Monte Carlo error but cannot settle a p value that truly sits at the
 level. Report such borderline decisions as such, and use the WBIC when
 computing time matters.
 
+Most tests are not borderline, and their decision is clear long before the
+last permutation. `early_stop = "bvalue"` stops a test as soon as the
+permutations so far point far enough to one side of the level (Fay et al.
+2007; Kim 2010):
+
+```{r}
+fit_early <- joinpoint(us_mortality, year, rate, by = "cause", log = FALSE,
+                       kmax = 3, method = "permutation",
+                       ci_method = "parametric",
+                       control = jp_control(early_stop = "bvalue"))
+model_selection(fit_early)$selected[, c("cause", "joinpoints")]
+c(all = sum(model_selection(fit_perm)$tests$simulations),
+  early = sum(model_selection(fit_early)$tests$simulations))
+```
+
+`early_stop = "curtailed"` is stricter: it stops only when the remaining
+permutations can no longer change the decision. The p value of a stopped test
+is valid but coarse, so report whether it is below the level of the test and
+not its value.
+
 ## Joinpoints too small to matter
 
 With long, precise series even small changes of slope can become
@@ -155,9 +175,17 @@ trends look as expected defeats its purpose.
 
 ## References
 
+Fay MP, Kim HJ, Hachey M (2007). On using truncated sequential probability
+ratio test boundaries for Monte Carlo implementation of hypothesis tests.
+*Journal of Computational and Graphical Statistics* 16:946-967.
+
 Irimata KE, Bastian BA, Clarke TC, Curtin SC, Rui P (2022). Guidance for
 selecting model options in the National Cancer Institute Joinpoint Regression
 Software. *Vital and Health Statistics* 2(194). doi:10.15620/cdc:118050
+
+Kim HJ (2010). Bounding the resampling risk for sequential Monte Carlo
+implementation of hypothesis tests. *Journal of Statistical Planning and
+Inference* 140:1834-1843.
 
 Kim HJ, Fay MP, Feuer EJ, Midthune DN (2000). Permutation tests for
 joinpoint regression with applications to cancer rates. *Statistics in

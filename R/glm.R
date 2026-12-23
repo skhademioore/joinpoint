@@ -228,7 +228,7 @@ jp_glm_criteria <- function(x, models, method, extra) {
 # data sets simulated from the fitted null model (parametric bootstrap) and
 # fitted by the same exhaustive search.
 jp_glm_lrt <- function(x, gd, family, models, cand, cons, kmin, kmax, alpha,
-                       B, extra, n_exceed = NULL) {
+                       B, extra, n_exceed = NULL, early_stop = NULL) {
   ks <- vapply(models, `[[`, numeric(1), "k")
   a <- kmin
   b <- kmax
@@ -248,18 +248,28 @@ jp_glm_lrt <- function(x, gd, family, models, cand, cons, kmin, kmax, alpha,
     }
     stat <- m0$sse - models[[which(ks == b)]]$sse
     mu <- jp_glm_family(family)$linkinv(m0$fitted + gd$off)
-    mc <- jp_mc_pvalue(stat, function(nb) vapply(seq_len(nb), function(i) {
-      gs <- gd
-      gs$y <- if (family == "poisson") {
+    lev <- alpha / (kmax - a)
+    bound <- jp_mc_rule(early_stop, B, lev)
+    drawn <- 0
+    simulate <- function() {
+      if (family == "poisson") {
         stats::rpois(length(mu), mu)
       } else {
         stats::rbinom(length(mu), gd$w, mu) / gd$w
       }
+    }
+    mc <- jp_mc_pvalue(stat, function(nb) vapply(seq_len(nb), function(i) {
+      drawn <<- drawn + 1
+      gs <- gd
+      gs$y <- simulate()
       f0 <- jp_glm_search(x, gs, family, cand, cons, a, extra)
       f1 <- jp_glm_search(x, gs, family, cand, cons, b, extra)
       if (is.null(f0) || is.null(f1)) NA_real_ else f0$deviance - f1$deviance
-    }, numeric(1)), B, n_exceed, batch = if (is.null(n_exceed)) B else 1L)
-    lev <- alpha / (kmax - a)
+    }, numeric(1)), B, n_exceed,
+    batch = if (is.null(n_exceed) && is.null(bound)) B else 1L, bound = bound)
+    # As in the permutation test, the next test starts from the same random
+    # numbers as after all simulations.
+    if (!is.null(bound)) for (i in seq_len(B - drawn)) simulate()
     jp_mc_check(mc, a, b)
     reject <- isTRUE(mc[["p"]] < lev)
     rows[[length(rows) + 1L]] <- data.frame(

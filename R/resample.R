@@ -44,7 +44,8 @@ jp_with_seed <- function(seed, expr) {
 # with a = MIN and b = MAX.
 jp_permutation_select <- function(x, S, models, cand, cons, kmin, kmax,
                                   alpha, n_perm, extra = NULL,
-                                  n_exceed = NULL, engine = "compiled") {
+                                  n_exceed = NULL, engine = "compiled",
+                                  early_stop = NULL) {
   ks <- vapply(models, `[[`, numeric(1), "k")
   U <- jp_whiten_mat(S)
   tol <- jp_tiny(U, models[[1L]]$fitted + models[[1L]]$resid, x, extra)
@@ -56,14 +57,24 @@ jp_permutation_select <- function(x, S, models, cand, cons, kmin, kmax,
     m1 <- models[[which(ks == b)]]
     stat <- jp_ratio(m0$sse, m1$sse, tol)
     ew <- drop(jp_apply_whiten(U, m0$resid))
+    lev <- alpha / (kmax - a)
+    bound <- jp_mc_rule(early_stop, n_perm, lev)
+    drawn <- 0
     mc <- jp_mc_pvalue(stat, function(nb) {
+      drawn <<- drawn + nb
       E <- vapply(seq_len(nb), function(i) ew[sample.int(length(ew))],
                   numeric(length(ew)))
       g <- jp_grid_batch(x, m0$fitted + jp_unwhiten(U, E), S, cand, cons, b,
                          extra, engine = engine)
       jp_ratio(g$sse[, a + 1L], g$sse[, b + 1L], tol)
-    }, n_perm, n_exceed, batch = if (is.null(n_exceed)) 512L else 32L)
-    lev <- alpha / (kmax - a)
+    }, n_perm, n_exceed,
+    batch = if (is.null(n_exceed) && is.null(bound)) 512L else 32L,
+    bound = bound)
+    # The next test starts from the same random numbers as after all
+    # simulations: the unused permutations are drawn but not fitted.
+    if (!is.null(bound)) {
+      for (i in seq_len(n_perm - drawn)) sample.int(length(ew))
+    }
     jp_mc_check(mc, a, b)
     reject <- isTRUE(mc[["p"]] < lev)
     rows[[length(rows) + 1L]] <- data.frame(
@@ -87,8 +98,11 @@ jp_permutation_select <- function(x, S, models, cand, cons, kmin, kmax,
 # by `draw(nb)` (missing values are failed simulations and are left out):
 # (r + 1) / (B + 1), where r statistics reach the observed one, or, with
 # `h`, h / L as soon as the h-th does so at simulation L (Besag and
-# Clifford 1991). Returns the p value and the number of simulations used.
-jp_mc_pvalue <- function(stat, draw, B, h = NULL, batch = 512L) {
+# Clifford 1991). A `bound` of jp_mc_bound() stops at its first point
+# reached, with the p value of that point. Returns the p value and the
+# number of simulations used.
+jp_mc_pvalue <- function(stat, draw, B, h = NULL, batch = 512L,
+                         bound = NULL) {
   tried <- 0L
   used <- 0L
   r <- 0L
@@ -101,6 +115,15 @@ jp_mc_pvalue <- function(stat, draw, B, h = NULL, batch = 512L) {
     if (!is.null(h) && r + sum(hit) >= h) {
       L <- used + which(r + cumsum(hit) >= h)[1L]
       return(c(p = h / L, n = L, failed = tried - used - length(t)))
+    }
+    if (!is.null(bound) && length(t)) {
+      n <- used + seq_along(t)
+      s <- r + cumsum(hit)
+      i <- jp_mc_stop(bound, n, s)
+      if (!is.na(i)) {
+        p <- if (s[i] >= bound$upper[n[i]]) bound$p_upper else bound$p_lower
+        return(c(p = p[n[i]], n = n[i], failed = tried - used - length(t)))
+      }
     }
     r <- r + sum(hit)
     used <- used + length(t)

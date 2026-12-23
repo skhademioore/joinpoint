@@ -26,7 +26,7 @@ jp_light_select <- function(x, y, S, models, method, ctrl, cand, cons,
     ks <- as.numeric(names(models))
     r <- jp_with_seed(seed, jp_permutation_select(
       x, S, models, cand, cons, min(ks), max(ks), ctrl$alpha, ctrl$n_perm,
-      extra, ctrl$n_exceed, ctrl$engine
+      extra, ctrl$n_exceed, ctrl$engine, ctrl$early_stop
     ))
     return(r$k)
   }

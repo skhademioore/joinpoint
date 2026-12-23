@@ -105,7 +105,7 @@ jp_report(fit, "report.qmd")               # Quarto report (also .Rmd, .html, .d
 | Modified BIC | `method = "mbic"` | Zhang and Siegmund (2007) |
 | Sequential permutation test | `method = "permutation"` | Kim et al. (2000) |
 | Sequential Monte Carlo likelihood ratio test | `method = "lrt"` | Czajkowski et al. (2008) |
-| Early stopping of the Monte Carlo tests | `jp_control(n_exceed = )` | Besag and Clifford (1991) |
+| Early stopping of the Monte Carlo tests | `jp_control(n_exceed = , early_stop = )` | Besag and Clifford (1991); Fay et al. (2007); Kim (2010) |
 | Minimum APC difference worth detecting | `jp_control(madwd = )` | |
 | Parametric intervals: APC, AAPC, joinpoint location | `ci_method = "parametric"` | Kim et al. (2017); Lerman (1980) |
 | Empirical quantile intervals and p values | `ci_method = "empirical"` | Kim et al. (2017, 2022) |
@@ -235,12 +235,20 @@ Czajkowski M, Gill R, Rempala G (2008). Model selection in logistic
 joinpoint regression with applications to analyzing cohort mortality
 patterns. *Statistics in Medicine* 27:1508-1526.
 
+Fay MP, Kim HJ, Hachey M (2007). On using truncated sequential probability
+ratio test boundaries for Monte Carlo implementation of hypothesis tests.
+*Journal of Computational and Graphical Statistics* 16:946-967.
+
 Hudson DJ (1966). Fitting segmented curves whose join points have to be
 estimated. *Journal of the American Statistical Association* 61:1097-1129.
 
 Khademioore S, Darling EK, D'Souza R, Muraca GM, Guo Y, Anderson LN (2026).
 Prepregnancy body mass index in Ontario from 2012 to 2022: a
 population-based descriptive study. *Canadian Journal of Public Health*.
+
+Kim HJ (2010). Bounding the resampling risk for sequential Monte Carlo
+implementation of hypothesis tests. *Journal of Statistical Planning and
+Inference* 140:1834-1843.
 
 Kim HJ, Fay MP, Feuer EJ, Midthune DN (2000). Permutation tests for
 joinpoint regression with applications to cancer rates. *Statistics in

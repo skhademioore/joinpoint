@@ -120,6 +120,19 @@
 #'   changes, where it often consists of a single year. The estimates do not
 #'   depend on this choice, nor do empirical intervals and continuous
 #'   joinpoints.
+#' @param early_stop Early stopping of the permutation and likelihood ratio
+#'   tests that saves simulations of significant tests too, not together with
+#'   `n_exceed`. `"none"` (default) runs all `n_perm` simulations.
+#'   `"curtailed"` stops once the remaining simulations cannot change the
+#'   decision, so every test decides as with all simulations.
+#'   `"bvalue"` also stops when the B-value of the simulations so far leaves
+#'   (-1.645, 1.645) (Fay et al. 2007; Kim 2010), which saves much more. A
+#'   test then decides differently from all `n_perm` simulations of the same
+#'   seed with a probability of about 0.001 at most, reached when the p value
+#'   is at the level of the test. The p value of a stopped test is valid but
+#'   less precise than that of all simulations: report it as significant or
+#'   not at the level of the test. These are the early stopping options that
+#'   the NCI Joinpoint software documents for Hudson's method.
 #' @param eq_support How far the resampled residuals of the empirical quantile
 #'   method can go beyond the observed ones: the rule of Kim et al. (2017),
 #'   `"kim2017"`, or that of Kim et al. (2022), `"kim2022"`, which gives
@@ -177,6 +190,15 @@
 #'   average annual percent change in trend analysis. Statistics in Medicine
 #'   28:3670-3682.
 #'
+#'   Fay MP, Kim HJ, Hachey M (2007). On using truncated sequential
+#'   probability ratio test boundaries for Monte Carlo implementation of
+#'   hypothesis tests. Journal of Computational and Graphical Statistics
+#'   16:946-967. \doi{10.1198/106186007X257025}
+#'
+#'   Kim HJ (2010). Bounding the resampling risk for sequential Monte Carlo
+#'   implementation of hypothesis tests. Journal of Statistical Planning and
+#'   Inference 140:1834-1843. \doi{10.1016/j.jspi.2010.01.003}
+#'
 #'   Kim HJ, Luo J, Chen HS, et al. (2017). Improved confidence interval for
 #'   average annual percent change in trend analysis. Statistics in Medicine
 #'   36:3059-3074. \doi{10.1002/sim.7344}
@@ -207,9 +229,11 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
                        time_budget = 60, engine = c("compiled", "R"),
                        aapc_variance = c("first-last", "nci"),
                        tau_limits = c("between", "nci"),
+                       early_stop = c("none", "curtailed", "bvalue"),
                        eq_support = c("kim2017", "kim2022")) {
   seed_mode <- match.arg(seed_mode)
   engine <- match.arg(engine)
+  early_stop <- match.arg(early_stop)
   infeasible <- match.arg(infeasible)
   tau_interval <- match.arg(tau_interval)
   aapc_variance <- match.arg(aapc_variance)
@@ -249,13 +273,16 @@ jp_control <- function(min_obs_end = 2, min_obs_between = 2, n_grid = 0,
     stop("Invalid control settings: ", paste(names(ok)[!ok], collapse = ", "),
          ".", call. = FALSE)
   }
+  if (early_stop != "none" && !is.null(n_exceed)) {
+    stop("Use either `n_exceed` or `early_stop`, not both.", call. = FALSE)
+  }
   structure(as.list(environment())[c(
     "min_obs_end", "min_obs_between", "n_grid", "alpha", "n_perm",
     "n_exceed", "perm_seed", "n_resample", "eq_seed", "eq_final_only", "seed_mode",
     "alpha_apc", "alpha_aapc", "alpha_joinpoint", "alpha_jump", "aapc_full",
     "aapc_last", "aapc_ranges", "madwd", "dds_cutoffs", "infeasible",
     "tau_interval", "time_budget", "engine", "aapc_variance",
-    "tau_limits", "eq_support"
+    "tau_limits", "early_stop", "eq_support"
   )], class = "jp_control")
 }
 
