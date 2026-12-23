@@ -238,6 +238,204 @@ test_that("the jump interval allows for the estimated joinpoints", {
   expect_false(any(j$confounded))
 })
 
+# Smallest SSE over the placements of k joinpoints with the jump fixed at each
+# value of g, from a new search for each of them.
+jump_sse <- function(f, g, continuous = FALSE) {
+  o <- one(f)
+  m <- o$models[[1]]
+  J <- as.numeric(o$x >= m$jump)
+  vapply(g, function(v) {
+    if (continuous) {
+      min(jp_continuous_search(o$x, o$y - v * J, o$S, o$candidates,
+                               o$constraints, m$k)$profile)
+    } else {
+      jp_grid_batch(o$x, o$y - v * J, o$S, o$candidates, o$constraints,
+                    m$k)$sse[1, m$k + 1]
+    }
+  }, numeric(1))
+}
+
+test_that("the jump interval spans every accepted range of jumps", {
+  x <- 1:12
+  z <- .2 * pmax(x - 6, 0) + .001 * sin(x)
+  d <- data.frame(x, y = exp(z), s = .001 * exp(z))
+  fit <- function(...) {
+    suppressWarnings(joinpoint(d, x, y, jump = 6, kmin = 1, kmax = 1,
+                               ci_method = "parametric", ...))
+  }
+  # Joinpoints at 6 and 7 fit equally well, with jumps 0.2 apart.
+  J <- as.numeric(x > 6)
+  j <- jump_estimates(fit(se = s, known_variance = TRUE))
+  lim <- vapply(6:7, function(t) {
+    b <- summary(lm(z ~ x + pmax(x - t, 0) + J))
+    b$coefficients[4, 1] + c(-1, 1) * qnorm(.975) * .001 *
+      sqrt(b$cov.unscaled[4, 4])
+  }, numeric(2))
+  expect_lt(lim[2, 1], lim[1, 2] - .1)
+  expect_equal(c(j$lower[1], j$upper[1]), range(lim), tolerance = 1e-5)
+  # The same with an estimated variance, weights and correlated errors.
+  V <- 1e-6 * .5^abs(outer(x, x, "-")) * outer(d$y, d$y)
+  for (f in list(fit(), fit(se = s), fit(vcov = V))) {
+    m <- one(f)$models[[1]]
+    j <- jump_estimates(f)
+    crit <- m$sse * (1 + qf(.95, 1, 7) / 7)
+    g <- seq(-.1, .3, length.out = 2001)
+    ok <- g[jump_sse(f, g) <= crit]
+    expect_gt(max(diff(ok)), .1)
+    expect_true(all(ok >= j$lower[1] & ok <= j$upper[1]))
+    expect_equal(jump_sse(f, c(j$lower[1], j$upper[1])), rep(crit, 2),
+                 tolerance = 1e-5)
+  }
+})
+
+test_that("both calculations of the jump profile agree", {
+  set.seed(8)
+  x <- 1:16
+  for (k in 1:3) {
+    y <- .03 * x - .1 * pmax(x - 7, 0) + .1 * (x > 8) + rnorm(16, sd = .04)
+    f <- suppressWarnings(joinpoint(data.frame(x, y = exp(y)), x, y, jump = 8,
+                                    kmin = k, kmax = k,
+                                    ci_method = "parametric"))
+    o <- one(f)
+    m <- o$models[[1]]
+    run <- function(max_exact) {
+      jp_jump_grid(m, o$y, o$S, o$candidates, o$constraints, NULL,
+                   1.5 * m$sse, m$coef[["jump"]], max_exact = max_exact)
+    }
+    expect_equal(run(0), run(Inf), tolerance = 1e-6)
+  }
+})
+
+test_that("the p value of a jump agrees with its interval", {
+  # The accepted jumps lie on both sides of 0 but not at 0.
+  x <- 1:16
+  J <- as.numeric(x > 8)
+  z <- .2 * pmax(x - 8, 0) - .1 * J + .004 * sin(3 * x)
+  d <- data.frame(x, y = exp(z))
+  f <- suppressWarnings(joinpoint(d, x, y, jump = 8, kmin = 1, kmax = 1,
+                                  ci_method = "parametric"))
+  m <- one(f)$models[[1]]
+  j <- jump_estimates(f)
+  crit <- m$sse * (1 + qf(.95, 1, 11) / 11)
+  expect_gt(jump_sse(f, 0), crit)
+  expect_lt(j$lower[1], 0)
+  expect_gt(j$upper[1], 0)
+  expect_gt(j$p_value[1], .05)
+  # At the level of the p value the interval just reaches 0.
+  at <- function(a) {
+    g <- suppressWarnings(joinpoint(
+      d, x, y, jump = 8, kmin = 1, kmax = 1, ci_method = "parametric",
+      control = jp_control(alpha_jump = a)))
+    jump_estimates(g)[1, ]
+  }
+  for (seed in 1:4) {
+    set.seed(seed)
+    d$y <- exp(z + rnorm(16, sd = .05))
+    p <- at(.05)$p_value
+    if (p > .98) next
+    a <- at(p * .98)
+    b <- at(p * 1.02)
+    expect_true(a$lower <= 0 && a$upper >= 0)
+    expect_false(b$lower <= 0 && b$upper >= 0)
+  }
+})
+
+test_that("continuous joinpoints are placed again for every jump", {
+  x <- 1:14
+  d <- data.frame(x, y = exp(.1 * pmax(x - 5.2, 0) + .001 * sin(x)))
+  f <- joinpoint(d, x, y, continuous = TRUE, jump = 10, kmin = 1, kmax = 1,
+                 ci_method = "parametric")
+  j <- jump_estimates(f)
+  # The joinpoint stays between 5 and 6, where the fit is that of two lines.
+  m <- lm(log(y) ~ x * I(x > 5) + I(x > 10), d)
+  expect_equal(j$p_value[1],
+               coef(summary(m))["I(x > 10)TRUE", "Pr(>|t|)"])
+  expect_equal(c(j$lower[1], j$upper[1]),
+               unname(confint(m)["I(x > 10)TRUE", ]))
+  # A joinpoint that moves over several gaps, and two joinpoints.
+  set.seed(5)
+  z <- .1 * pmax(x - 6.4, 0) + .05 * (x > 9) + rnorm(14, sd = .04)
+  for (k in 1:2) {
+    f <- suppressWarnings(joinpoint(
+      data.frame(x, y = exp(z)), x, y, continuous = TRUE, jump = 9, kmin = k,
+      kmax = k, ci_method = "parametric"))
+    m <- one(f)$models[[1]]
+    j <- jump_estimates(f)[1, ]
+    df <- 14 - 2 * (k + 1) - 1
+    crit <- m$sse * (1 + qf(.95, 1, df) / df)
+    lim <- c(j$lower, j$upper)
+    lim <- lim[is.finite(lim)]
+    expect_equal(jump_sse(f, lim, TRUE), rep(crit, length(lim)),
+                 tolerance = 1e-6)
+    g <- seq(-1, 1, length.out = 81)
+    ok <- g[jump_sse(f, g, TRUE) <= crit]
+    expect_true(all(ok >= j$lower & ok <= j$upper))
+  }
+})
+
+test_that("the flag of a jump follows the rule of the joinpoint interval", {
+  x <- 1:14
+  d <- data.frame(x, y = exp(.01 * (pmax(x - 5, 0) + sin(x))))
+  fit <- function(rule) {
+    joinpoint(d, x, y, jump = 8, kmin = 1, kmax = 1, ci_method = "parametric",
+              control = jp_control(tau_interval = rule, tau_limits = "nci"))
+  }
+  expect_false(any(jump_estimates(fit("lerman"))$confounded))
+  expect_warning(f <- fit("literal"), "cannot be told apart")
+  expect_gte(joinpoints(f)$upper, 9)
+  expect_true(all(jump_estimates(f)$confounded))
+})
+
+test_that("jumps without events on one side have open intervals", {
+  fit <- function(n, family, k) {
+    d <- data.frame(x = 1:10, n = n, p = 100)
+    suppressWarnings(joinpoint(d, x, count = n, population = p,
+                               family = family, jump = 5, kmin = k, kmax = k))
+  }
+  low <- c(rep(0, 5), 13, 9, 11, 8, 13)
+  for (family in c("poisson", "binomial")) {
+    j <- jump_estimates(fit(low, family, 0))[1, ]
+    expect_equal(j$upper, Inf)
+    expect_true(is.finite(j$lower) && j$lower > 0)
+    expect_lt(j$p_value, .05)
+    # No events under the new coding: the mirror image.
+    r <- jump_estimates(fit(rev(low), family, 0))[1, ]
+    expect_equal(c(r$lower, r$upper), -c(j$upper, j$lower), tolerance = 1e-6)
+    # With a joinpoint at the first new observation the means before it can
+    # vanish whatever the jump.
+    f <- fit(low, family, 1)
+    j <- jump_estimates(f)[1, ]
+    expect_equal(c(j$lower, j$upper), c(-Inf, Inf))
+    expect_gte(j$p_value, .05)
+  }
+  # All events on one side of the change.
+  j <- jump_estimates(fit(c(8, 11, 9, 10, 12, rep(100, 5)), "binomial", 0))
+  expect_equal(j$upper[1], Inf)
+  expect_gt(j$lower[1], 0)
+  # Few events anywhere.
+  for (i in c(3, 5, 6, 9)) for (k in 0:1) {
+    j <- jump_estimates(fit(replace(numeric(10), i, 2), "poisson", k))
+    expect_false(anyNA(j[c("lower", "upper", "p_value")]))
+  }
+})
+
+test_that("deviances are smallest whatever the offset", {
+  X <- cbind(1, 1:10 - 5.5)
+  J <- as.numeric(1:10 > 5)
+  y <- c(rep(0, 5), 13, 9, 11, 8, 13)
+  gd <- list(poisson = list(y = y, w = rep(1, 10), off = rep(log(100), 10)),
+             binomial = list(y = y / 100, w = rep(100, 10), off = numeric(10)))
+  for (family in names(gd)) for (g in c(-90, -20, 0, 20, 90)) {
+    a <- gd[[family]]
+    ft <- jp_glm_newton(X, a, family, g * J)
+    # Zero gradient of a convex function at a finite deviance.
+    eta <- drop(X %*% ft$coef) + a$off + g * J
+    mu <- if (family == "poisson") exp(eta) else plogis(eta)
+    expect_true(is.finite(ft$deviance))
+    expect_lt(max(abs(crossprod(X, a$w * (a$y - mu)))), 1e-2)
+  }
+})
+
 test_that("a joinpoint next to the coding change is flagged", {
   set.seed(4)
   x <- 1:24
