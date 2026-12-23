@@ -7,7 +7,8 @@
 jp_table(object, model = "final", digits = 2, aapc = TRUE)
 }
 \arguments{
-\item{object}{A \code{joinpoint} object.}
+\item{object}{A \code{joinpoint} object, or a projection from \code{\link[=jp_project]{jp_project()}}
+(for which \code{model} and \code{aapc} are not used).}
 
 \item{model}{\code{"final"} for the final selected model, a number of
 joinpoints, or \code{"all"} for every fitted model.}
@@ -25,7 +26,8 @@ AAPCs (AACs) of the final, or a given, model as a character table with
 estimates, confidence intervals and p values, ready for
 \code{knitr::kable()} or other table packages. With \code{model = "all"}, the
 columns \code{Model} (number of joinpoints) and \code{Final} identify the model of
-each row.
+each row. The result of \code{\link[=jp_project]{jp_project()}} gives a table of the projected
+values with their prediction intervals.
 }
 \examples{
 tb <- subset(us_mortality, cause == "Tuberculosis")

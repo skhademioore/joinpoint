@@ -305,6 +305,16 @@
   the intervals of the fit covered as little as 24% for the last years when a
   weak change was missed, but they can be several times as wide. The help page
   gives the figures. The results of `joinpoint()` do not change.
+* `jp_project()` extends the fitted trends a few observations into the future,
+  from the last segment or from the average change of a recent period, with
+  prediction intervals for the observed values. They allow for the
+  uncertainty of the trend, the joinpoints and the residual variance and for
+  the variation of a new observation, for constant variance, standard errors,
+  autocorrelated errors and Poisson and binomial fits. With future
+  populations it also projects counts. The default is three observations, and
+  more than five give a warning. The help page describes when the intervals
+  fail. `autoplot()`, `jp_table()`, `jp_save()`, `jp_export()` and
+  `jp_interactive()` accept the result.
 
 # joinpoint 0.1.0
 

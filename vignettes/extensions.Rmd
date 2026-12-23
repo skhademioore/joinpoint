@@ -1,8 +1,8 @@
 ---
-title: "Counts, seasons and joinpoints between observations"
+title: "Counts, seasons, joinpoints between observations and projections"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{Counts, seasons and joinpoints between observations}
+  %\VignetteIndexEntry{Counts, seasons, joinpoints between observations and projections}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -17,7 +17,8 @@ joinpoints at the observed years. Four common situations stretch it: the
 data are counts and their likelihood is known, the series has a seasonal
 pattern that is not part of the trend, the trend changes between two
 observations, and the trend is that of patient survival. This vignette shows
-the extensions that handle each.
+the extensions that handle each, and how to extend a fitted trend a few years
+into the future.
 
 ```{r}
 library(joinpoint)
@@ -277,6 +278,62 @@ to the next. The published method leaves it out; with many patients its
 intervals are then too narrow and it finds joinpoints that are not there. See
 `?jp_survival` for the evidence, and `overdispersion = FALSE` for the published
 method.
+
+## Projections: a few years ahead
+
+Registries publish their data some years late, and the American Cancer
+Society fills this gap by projecting the trend to the current year.
+`jp_project()` extends the last segment and gives the values that future
+observations are expected to have. Cancer mortality in the United States
+turned down in the early 1990s:
+
+```{r, fig.alt = "Cancer death rate by year from 1960 to 1998 with the fitted joinpoint model, continued to 2001 by a dashed line with a shaded prediction interval that widens with the distance."}
+cancer <- subset(us_mortality, cause == "Cancer" & year >= 1960)
+fit_cancer <- joinpoint(cancer, year, rate, kmax = 3)
+proj <- jp_project(fit_cancer)
+proj
+autoplot(proj)
+```
+
+The intervals are prediction intervals: they should contain the rate that
+will be observed, so they allow for the variation of a single year in
+addition to the uncertainty of the trend, of the joinpoints and of the
+residual variance. They do not allow for a new change of trend. No interval
+computed from the past can, and this is why the default stops after three
+observations and more than five give a warning.
+Projected from every year between 1930 and 1993, the 95 % intervals for the
+six causes in `us_mortality` contained 90 % of the rates observed one year
+later, 74 % of those three years later and 48 % of those ten years later. The
+help page of `jp_project()` lists the situations in which they fail.
+
+A back test shows what this means. Fitted to the 30 years up to 1988, before
+the decline began, the model continues the rise:
+
+```{r}
+before <- subset(us_mortality, cause == "Cancer" & year >= 1959)
+fit_1988 <- joinpoint(subset(before, year <= 1988), year, rate, kmax = 3)
+back <- jp_project(fit_1988, h = 10)
+back$observed <- before$rate[match(back$x, before$year)]
+back$covered <- back$observed >= back$lower & back$observed <= back$upper
+as.data.frame(back)[c("x", "observed", "estimate", "lower", "upper", "covered")]
+```
+
+A last segment that is short, or whose joinpoint is doubtful, can be
+replaced by the average change of a longer recent period, here of the last
+ten observations:
+
+```{r}
+jp_project(fit_cancer, trend = "average", last = 10)
+```
+
+Counts can be projected when the future population is known or projected
+itself. For the births of the logistic model above, under the assumption of
+116,000 births a year:
+
+```{r}
+jp_table(jp_project(fit_qb, newdata = data.frame(year = 2022:2024,
+                                                 births = 116000)))
+```
 
 ## References
 

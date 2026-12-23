@@ -105,6 +105,13 @@ reference:
   - coef.joinpoint
   - tidy.joinpoint
 
+- title: Projections
+  desc: >
+    Fitted trends extended a few years ahead, with prediction intervals.
+  contents:
+  - jp_project
+  - autoplot.jp_projection
+
 - title: Comparing and clustering trends
   desc: >
     Tests of parallelism and coincidence, direct age adjustment and

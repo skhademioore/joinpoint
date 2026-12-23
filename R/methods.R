@@ -705,9 +705,12 @@ print.summary.joinpoint <- function(x, ...) {
 #' estimates, confidence intervals and p values, ready for
 #' `knitr::kable()` or other table packages. With `model = "all"`, the
 #' columns `Model` (number of joinpoints) and `Final` identify the model of
-#' each row.
+#' each row. The result of [jp_project()] gives a table of the projected
+#' values with their prediction intervals.
 #'
 #' @inheritParams apc
+#' @param object A `joinpoint` object, or a projection from [jp_project()]
+#'   (for which `model` and `aapc` are not used).
 #' @param digits Decimals of estimates and confidence limits.
 #' @param aapc Append the AAPC rows.
 #' @return A data frame of character columns.
@@ -717,6 +720,9 @@ print.summary.joinpoint <- function(x, ...) {
 #' fit <- joinpoint(tb, year, rate, kmax = 3, ci_method = "parametric")
 #' jp_table(fit)
 jp_table <- function(object, model = "final", digits = 2, aapc = TRUE) {
+  if (inherits(object, "jp_projection")) {
+    return(jp_projection_table(object, digits))
+  }
   stopifnot(inherits(object, "joinpoint"))
   nm <- jp_stat_names(object$settings$interval, object$settings$log,
                       object$settings$family)

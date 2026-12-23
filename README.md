@@ -115,6 +115,7 @@ jp_report(fit, "report.qmd")               # Quarto report (also .Rmd, .html, .d
 | AAPC for the full range, last N observations and custom ranges | `jp_control(aapc_full, aapc_last, aapc_ranges)` | Clegg et al. (2009) |
 | AAPC interval and comparison of the NCI Joinpoint program | `jp_control(aapc_variance = "nci")` | Clegg et al. (2009) |
 | Published conventions of the NCI Joinpoint software in one setting | `jp_control(preset = "nci")` | |
+| Projections with prediction intervals, projected counts | `jp_project()` | Li et al. (2022); Miller et al. (2021) |
 | Exclusion of data points, shifted x values | `exclude = `, `shift = ` | |
 | Jump model and comparability ratio model | `jump = `, `comparability_ratio = ` | Chen et al. (2020) |
 | Pairwise tests of parallelism and coincidence, AAPC comparison, multiplicity adjustment | `jp_compare()` | Kim et al. (2004) |
@@ -156,6 +157,7 @@ the same results.
 | `jp_table()` | Publication table of trends |
 | `coef()`, `vcov()`, `fitted()`, `residuals()`, `predict()`, `as.data.frame()` | Standard model methods |
 | `tidy()`, `glance()`, `augment()` | Results as data frames with the column names of broom (methods for the generics package) |
+| `jp_project()` | Trends extended a few years ahead, with prediction intervals |
 | `jp_compare()` | Pairwise tests of parallelism and coincidence, AAPC comparisons |
 | `jp_bayes()`, `jp_prior()`, `jp_sensitivity()` | Bayesian models with an unknown number of joinpoints, their prior and its influence |
 | `jp_cluster()`, `age_adjust()` | Clustering of age groups, regions or other groups; direct age adjustment |
@@ -293,9 +295,19 @@ selection method in joinpoint regression. *Journal of Applied Statistics*
 Lerman PM (1980). Fitting segmented regression models by grid search.
 *Journal of the Royal Statistical Society, Series C* 29:77-84.
 
+Li J, Chan N, Xue J, Tsoi KKF (2022). Time series models show comparable
+projection performance with joinpoint regression: a comparison using
+historical cancer data from World Health Organization. *Frontiers in Public
+Health* 10:1003162.
+
 Martinez-Beneito MA, Garcia-Donato G, Salmeron D (2011). A Bayesian
 joinpoint regression model with an unknown number of break-points. *Annals
 of Applied Statistics* 5:2150-2168.
+
+Miller KD, Siegel RL, Liu B, et al. (2021). Updated methodology for
+projecting U.S.- and state-level cancer counts for the current calendar year:
+Part II: evaluation of incidence and mortality projection methods. *Cancer
+Epidemiology, Biomarkers & Prevention* 30:1993-2000.
 
 Tiwari RC, Cronin KA, Davis W, Feuer EJ, Yu B, Chib S (2005). Bayesian model
 selection for join point regression with application to age-adjusted cancer

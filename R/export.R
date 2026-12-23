@@ -5,7 +5,7 @@
 #' locations, model estimates, model selection (criteria, permutation tests,
 #' data dependent selection, MADWD and the final selected models with their
 #' search limits), coefficient covariances, jump estimates, pairwise and
-#' AAPC comparisons, clustering tables, skipped cohorts, the centered
+#' AAPC comparisons, projections, clustering tables, skipped cohorts, the centered
 #' covariate design, a supplied covariance matrix and every setting of the
 #' run. `saveRDS()` keeps the complete fitted object.
 #'
@@ -104,6 +104,8 @@
 #'   removes both.
 #' @param repeat_header With the NCI layout, repeat the variable names in
 #'   text files before each cohort.
+#' @param projection Optional result of [jp_project()] to export with the
+#'   fit.
 #' @return The paths of the written files, invisibly.
 #' @references National Cancer Institute. Joinpoint Help System: Exporting
 #'   Results to Text.
@@ -126,7 +128,7 @@ jp_export <- function(object, dir, prefix = "joinpoint",
                       eol = c("native", "unix", "windows"), dec = ".",
                       digits = NULL, quote_labels = TRUE,
                       flags = c("joinpoint", "final"),
-                      repeat_header = FALSE) {
+                      repeat_header = FALSE, projection = NULL) {
   model <- match.arg(model)
   layout <- match.arg(layout)
   format <- match.arg(format)
@@ -174,6 +176,7 @@ jp_export <- function(object, dir, prefix = "joinpoint",
     left_out <- c(
       if (!is.null(comparison)) "comparisons",
       if (!is.null(cluster)) "clustering",
+      if (!is.null(projection)) "projections",
       if (object$settings$method == "dds") "data dependent selection",
       if (!is.null(object$settings$comparability_ratio)) {
         "the supplied comparability ratio"
@@ -188,7 +191,7 @@ jp_export <- function(object, dir, prefix = "joinpoint",
     }
     jp_nci_tables(object, model, flags, num)
   } else {
-    jp_export_tables(object, model, comparison, cluster)
+    jp_export_tables(object, model, comparison, cluster, projection)
   }
   stem <- if (layout == "nci") paste0(prefix, ".Export") else prefix
   empty <- vapply(tables, is.null, logical(1))
@@ -251,7 +254,8 @@ jp_set_decimals <- function(tab, digits, x) {
 }
 
 # Every result table of the package; NULL for those that do not apply.
-jp_export_tables <- function(object, model, comparison, cluster) {
+jp_export_tables <- function(object, model, comparison, cluster,
+                             projection) {
   ms <- model_selection(object)
   s <- object$settings
   s$control$eq_support <- jp_eq_support(s$control)
@@ -290,6 +294,7 @@ jp_export_tables <- function(object, model, comparison, cluster) {
     Jump.Model = jump_estimates(object, model),
     Comparison = if (!is.null(comparison)) jp_plain(comparison),
     AAPC.Comparison = attr(comparison, "aapc"),
+    Projection = if (!is.null(projection)) jp_plain_projection(projection),
     Final.Cluster = cluster$clusters,
     Cluster.Summary = cluster$selection,
     Cluster.MADWD = cluster$madwd,
