@@ -207,6 +207,10 @@
   the boundary of Fay, Kim and Hachey (2007) and Kim (2010), with valid p
   values at the stopping point. The default, `"none"`, still runs all
   `n_perm` simulations.
+* `apc()`, `aapc()`, `joinpoints()` and `model_selection()` are S3 generics
+  with methods for `joinpoint` objects, so that other trend models can
+  provide them. Arguments and results for `joinpoint` objects do not change;
+  other objects get an error that says what is expected.
 
 # joinpoint 0.1.0
 

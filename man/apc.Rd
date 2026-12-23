@@ -2,18 +2,30 @@
 % Please edit documentation in R/methods.R
 \name{apc}
 \alias{apc}
+\alias{apc.joinpoint}
 \alias{aapc}
+\alias{aapc.joinpoint}
 \alias{joinpoints}
+\alias{joinpoints.joinpoint}
 \title{Trend estimates from a joinpoint fit}
 \usage{
-apc(object, model = "final")
+apc(object, ...)
 
-aapc(object, model = "final", ranges = NULL)
+\method{apc}{joinpoint}(object, model = "final", ...)
 
-joinpoints(object, model = "final")
+aapc(object, ...)
+
+\method{aapc}{joinpoint}(object, model = "final", ranges = NULL, ...)
+
+joinpoints(object, ...)
+
+\method{joinpoints}{joinpoint}(object, model = "final", ...)
 }
 \arguments{
 \item{object}{A \code{joinpoint} object.}
+
+\item{...}{Arguments of the methods. The methods for \code{joinpoint} objects
+take no others than those listed.}
 
 \item{model}{\code{"final"} for the final selected model, a number of
 joinpoints, or \code{"all"} for every fitted model.}
@@ -54,6 +66,10 @@ a joinpoint next to it.
 The parametric intervals of \code{joinpoints()} hold for all joinpoints of the
 model together, and their limits usually lie between two grid points; see
 \code{tau_interval} and \code{tau_limits} in \code{\link[=jp_control]{jp_control()}}.
+
+All three, like \code{\link[=model_selection]{model_selection()}}, are S3 generics, so that other kinds
+of trend model can provide them; the arguments below are those of the
+methods for \code{joinpoint} objects.
 }
 \examples{
 tb <- subset(us_mortality, cause == "Tuberculosis")
