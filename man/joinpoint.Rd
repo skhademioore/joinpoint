@@ -140,7 +140,8 @@ intervals covered about 90\% when a slope change was small for the
 precision of the data, and up to 99\% when a very large change fell
 exactly on an observed \code{x}, where the joinpoint is always found. A large
 change between two observations needs candidates there (\code{n_grid} in
-\code{\link[=jp_control]{jp_control()}}); otherwise the intervals can miss it. The interval
+\code{\link[=jp_control]{jp_control()}}); otherwise the intervals can miss it. A message says
+so when a selected joinpoint lies near a long gap. The interval
 of an AAPC over several segments allows for the estimated joinpoints in
 every fit (see \code{aapc_variance} in \code{\link[=jp_control]{jp_control()}}). Empirical
 quantile intervals re-estimate the joinpoints in every resample; see

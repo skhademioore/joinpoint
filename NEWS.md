@@ -1,5 +1,10 @@
 # joinpoint (development version)
 
+* `joinpoint()` says when a selected joinpoint lies near a long gap in the
+  observations (at least three times the usual spacing) and the search did
+  not look inside the gap, and names the settings that do. The message is
+  also kept as a note of the fit. Estimates do not change. The vignette on
+  extensions shows an example.
 * `jp_control(engine = "R")` runs the grid search of least squares fits in R
   code instead of the compiled search, which stays the default. It examines
   the same placements under the same rules and gives the same fits up to
