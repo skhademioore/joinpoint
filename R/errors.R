@@ -83,8 +83,11 @@ jp_shared_cov <- function(s, R, v, u) s * R + v * tcrossprod(u)
 
 # The scale s of that covariance at which the weighted residual sum of
 # squares `rss(s)` equals its degrees of freedom. The update multiplies s by
-# rss(s) / df; s rss(s) increases with s, so it converges monotonically.
-# NA when s is zero or negligible against v (an exact fit).
+# rss(s) / df; s rss(s) increases with s, so it converges monotonically, but
+# slowly when most of rss(s) comes from the known part and hardly depends on
+# s. The root is then bracketed (rss decreases with s, to zero) and found on
+# the scale of log(s). NA when s is zero or negligible against v (an exact
+# fit).
 jp_shared_scale <- function(rss, df, s, v) {
   for (it in seq_len(100L)) {
     if (!is.finite(s) || s <= 1e-10 * v) {
@@ -92,9 +95,25 @@ jp_shared_scale <- function(rss, df, s, v) {
     }
     r <- rss(s) / df
     s <- s * r
-    if (abs(r - 1) < 1e-8) break
+    if (abs(r - 1) < 1e-8) {
+      return(if (is.finite(s) && s > 1e-10 * v) s else NA_real_)
+    }
   }
-  if (!is.finite(s) || s <= 1e-10 * v) NA_real_ else s
+  f <- function(l) rss(exp(l)) - df
+  low <- log(1e-10 * v)
+  a <- b <- log(s)
+  while (f(a) < 0) {
+    if (a <= low) {
+      return(NA_real_)
+    }
+    b <- a
+    a <- max(a - 1, low)
+  }
+  while (f(b) > 0) {
+    a <- b
+    b <- b + 1
+  }
+  if (a == b) s else exp(stats::uniroot(f, c(a, b), tol = 1e-10)$root)
 }
 
 # Marks the covariance of estimates whose sampling variance is known
@@ -244,6 +263,16 @@ jp_estimate_rho <- function(wresid, tol = 0, gaps = NULL) {
     ss <- e[1L]^2 + sum((e[-1L] - rg * e[-n])^2 / v)
     n * log(ss / n) + sum(log(v))
   }
-  lower <- if (all(gaps %% 2 == 0)) 0 else -0.99
-  stats::optimize(nll, c(lower, 0.99))$minimum
+  # Uneven gaps can give the likelihood a maximum on either side of zero:
+  # every minimum of `nll` on a grid is refined and the best one is taken.
+  grid <- seq(if (all(gaps %% 2 == 0)) 0 else -99, 99) / 100
+  v <- vapply(grid, nll, numeric(1))
+  m <- length(grid)
+  at <- which(v <= c(Inf, v[-m]) & v <= c(v[-1L], Inf))
+  best <- lapply(at, function(i) {
+    o <- stats::optimize(nll, grid[c(max(i - 1L, 1L), min(i + 1L, m))],
+                         tol = 1e-8)
+    if (o$objective < v[i]) c(o$minimum, o$objective) else c(grid[i], v[i])
+  })
+  best[[which.min(vapply(best, `[`, numeric(1), 2L))]][1L]
 }

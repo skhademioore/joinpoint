@@ -69,6 +69,23 @@ test_that("plots build without errors", {
   for (p in plots) expect_silent(ggplot2::ggplot_build(p))
 })
 
+test_that("residual autocorrelation follows the elapsed time", {
+  r <- c(.3, -.1, .2, .4, -.3, .1, -.2, .3, .5, -.4, -.2, .1, -.1, .2)
+  d <- data.frame(x = c(1:5, 8:16), y = 5 + r)
+  acf_of <- function(d, ...) {
+    f <- joinpoint(d, x, y, log = FALSE, kmax = 0, ci_method = "parametric",
+                   ...)
+    plot_residuals(f, "acf")$data$acf
+  }
+  a <- acf_of(d)
+  # Years without a value as rows of the data, or not.
+  expect_equal(acf_of(rbind(d, data.frame(x = 6:7, y = NA)), exclude = 6:7), a)
+  e <- rep(NA_real_, 16)
+  e[d$x] <- resid(lm(y ~ x, d))
+  expect_equal(a, acf(e, plot = FALSE, na.action = na.pass,
+                      lag.max = 10)$acf[-1])
+})
+
 test_that("flat series can be plotted", {
   flat <- joinpoint(data.frame(x = 1:10, y = 0), x, y, log = FALSE,
                     kmax = 0, ci_method = "parametric")

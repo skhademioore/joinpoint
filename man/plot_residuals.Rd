@@ -20,7 +20,9 @@ A ggplot object.
 Standardized residuals of the selected model (weighted by the error
 structure, so constant variance is expected) against the independent
 variable, as a normal quantile plot, or as an autocorrelation function
-to judge whether an autocorrelated errors model is warranted.
+to judge whether an autocorrelated errors model is warranted. The lags of
+the autocorrelation function are elapsed times in units of the usual
+spacing (see \code{autocorrelation} in \code{\link[=joinpoint]{joinpoint()}}), rounded to whole numbers.
 }
 \examples{
 tb <- subset(us_mortality, cause == "Tuberculosis")

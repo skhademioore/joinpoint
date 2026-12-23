@@ -114,8 +114,10 @@ jp_unconstrained <- function(x, y, S, tau, jump = NULL, covars = NULL,
   # A covariance of known scale (see the comparability ratio) is used as it
   # is; otherwise only relative values are known and the scale is estimated.
   sigma2 <- scale %||% if (jp_known_scale(S)) 1 else if (d > 0) rss / d else NA_real_
+  # Known variances need no residual degrees of freedom either.
+  vdf <- jp_variance_df(S)
   V <- matrix(NA_real_, ncol(X), ncol(X))
-  if (p > 0 && (d > 0 || !is.null(scale))) {
+  if (p > 0 && (d > 0 || !is.null(scale) || !is.null(vdf))) {
     piv <- qx$pivot[seq_len(p)]
     R <- qr.R(qx)[seq_len(p), seq_len(p), drop = FALSE]
     Ri <- backsolve(R, diag(p))
@@ -155,7 +157,7 @@ jp_unconstrained <- function(x, y, S, tau, jump = NULL, covars = NULL,
   Vo <- A %*% V %*% t(A)
   Vo[miss, ] <- Vo[, miss] <- NA_real_
   list(vcov = Vo, vcov_c = Vc, ctr = ctr,
-       df = if (d > 0) jp_variance_df(S) %||% d else d,
+       df = vdf %||% d,
        slope_index = 2L * seq_len(nseg),
        intercept_index = 2L * seq_len(nseg) - 1L)
 }
